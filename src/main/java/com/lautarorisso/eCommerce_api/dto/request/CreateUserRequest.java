@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-@Schema(description = "Request to create a new user (admin only)")
+@Schema(description = "Request to create a new user (admin only; the only way to choose a role)")
 public record CreateUserRequest(
     @Schema(description = "Username", example = "johndoe")
     @NotBlank @Size(min = 3, max = 50) String username,

@@ -101,4 +101,22 @@ class ECommerceApiIntegrationTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.status").value("PENDING"));
   }
+
+  @Test
+  @DisplayName("Register - a role sent in the body is ignored and the user cannot access admin endpoints")
+  void register_withAdminRoleInBody_createsRegularUser() throws Exception {
+    mockMvc.perform(post("/api/auth/register")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                { "username": "mallory", "email": "mallory@example.com", "password": "password123", "role": "ADMIN" }
+                """))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.role").value("USER"));
+
+    String token = login("mallory@example.com", "password123");
+
+    mockMvc.perform(get("/api/users")
+            .header("Authorization", "Bearer " + token))
+        .andExpect(status().isForbidden());
+  }
 }
