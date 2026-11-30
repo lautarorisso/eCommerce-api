@@ -50,7 +50,7 @@ public class DataSeeder implements CommandLineRunner {
   }
 
   private void seedCategories() {
-    if (categoryRepository.count() > 0) {
+    if (categoryRepository.countIncludingDeleted() > 0) {
       return;
     }
     List<String> defaultCategories = List.of(
