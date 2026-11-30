@@ -24,6 +24,7 @@ public class RateLimitInterceptor extends OncePerRequestFilter {
   private static final int ORDER_MAX_ATTEMPTS = 10;
   private static final int RESTOCK_MAX_ATTEMPTS = 10;
   private static final long WINDOW_MS = 60_000;
+  private static final int CLEANUP_THRESHOLD = 10_000;
 
   private final ConcurrentHashMap<String, AttemptInfo> attempts = new ConcurrentHashMap<>();
 
@@ -36,6 +37,10 @@ public class RateLimitInterceptor extends OncePerRequestFilter {
       String clientIp = getClientIp(request);
       String key = rule.name() + ":" + clientIp;
       long now = System.currentTimeMillis();
+
+      if (attempts.size() > CLEANUP_THRESHOLD) {
+        attempts.entrySet().removeIf(entry -> now - entry.getValue().windowStart > WINDOW_MS);
+      }
 
       AttemptInfo info = attempts.compute(key, (k, existing) -> {
         if (existing == null || now - existing.windowStart > rule.windowMs()) {
@@ -82,10 +87,6 @@ public class RateLimitInterceptor extends OncePerRequestFilter {
   }
 
   private String getClientIp(HttpServletRequest request) {
-    String xForwardedFor = request.getHeader("X-Forwarded-For");
-    if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-      return xForwardedFor.split(",")[0].trim();
-    }
     return request.getRemoteAddr();
   }
 

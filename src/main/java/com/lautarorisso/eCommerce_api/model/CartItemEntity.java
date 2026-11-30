@@ -68,6 +68,13 @@ public class CartItemEntity {
     this.quantity = newQuantity;
   }
 
+  public void refreshUnitPrice(BigDecimal currentPrice) {
+    if (currentPrice == null || currentPrice.compareTo(BigDecimal.ZERO) <= 0) {
+      throw new IllegalArgumentException("Unit price must be positive");
+    }
+    this.unitPrice = currentPrice;
+  }
+
   public BigDecimal getSubtotal() {
     return this.unitPrice.multiply(BigDecimal.valueOf(this.quantity));
   }
