@@ -319,4 +319,16 @@ class OrderServiceTest {
     assertTrue(result.isEmpty());
     verify(securityUtils).assertOwnerOrAdmin(5L);
   }
+
+  @Test
+  @DisplayName("getOrderById - should hide orders of other users behind a 404")
+  void getOrderById_whenNotOwner_throwsNotFound() {
+    var order = new OrderEntity(user);
+    when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+    doThrow(new org.springframework.security.access.AccessDeniedException("Access denied"))
+        .when(securityUtils).assertOwnerOrAdmin(anyLong());
+
+    assertThrows(com.lautarorisso.eCommerce_api.exceptions.ResourceNotFoundException.class,
+        () -> orderService.getOrderById(1L));
+  }
 }

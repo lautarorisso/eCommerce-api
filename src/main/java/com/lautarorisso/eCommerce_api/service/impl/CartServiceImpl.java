@@ -5,6 +5,7 @@ import java.util.Optional;
 import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
 import com.lautarorisso.eCommerce_api.security.SecurityUtils;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -118,7 +119,11 @@ public class CartServiceImpl implements CartService {
   private CartEntity validateCartAccess(Long cartId) {
     CartEntity cart = cartRepository.findById(cartId)
         .orElseThrow(() -> new ResourceNotFoundException("Cart", cartId));
-    securityUtils.assertOwnerOrAdmin(cart.getUser().getId());
+    try {
+      securityUtils.assertOwnerOrAdmin(cart.getUser().getId());
+    } catch (AccessDeniedException e) {
+      throw new ResourceNotFoundException("Cart", cartId);
+    }
     return cart;
   }
 

@@ -215,4 +215,17 @@ class CartServiceTest {
     org.junit.jupiter.api.Assertions.assertEquals(0, BigDecimal.valueOf(29.99).compareTo(item.getUnitPrice()));
     org.junit.jupiter.api.Assertions.assertEquals(2, item.getQuantity());
   }
+
+  @Test
+  @DisplayName("addProduct - should hide carts of other users behind a 404")
+  void addProduct_whenNotOwner_throwsNotFound() {
+    var cart = new CartEntity(user);
+    when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
+    doThrow(new org.springframework.security.access.AccessDeniedException("Access denied"))
+        .when(securityUtils).assertOwnerOrAdmin(anyLong());
+
+    org.junit.jupiter.api.Assertions.assertThrows(
+        com.lautarorisso.eCommerce_api.exceptions.ResourceNotFoundException.class,
+        () -> cartService.addProduct(1L, 1L, 1));
+  }
 }
