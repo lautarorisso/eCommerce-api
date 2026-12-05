@@ -84,13 +84,28 @@ class UserServiceTest {
   }
 
   @Test
-  @DisplayName("deleteUser - should throw InvalidOperationException when user has active cart")
-  void deleteUser_whenHasCart_throwsException() {
+  @DisplayName("deleteUser - should remove the user's cart and soft delete the user")
+  void deleteUser_withCart_deletesCartAndUser() {
+    var cart = new CartEntity(user);
     when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-    when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(new CartEntity(user)));
+    when(cartRepository.findByUserId(1L)).thenReturn(Optional.of(cart));
+    when(orderRepository.existsByUserId(1L)).thenReturn(false);
+
+    userService.deleteUser(1L);
+
+    verify(cartRepository).delete(cart);
+    verify(userRepository).save(user);
+  }
+
+  @Test
+  @DisplayName("deleteUser - should throw InvalidOperationException when user has orders")
+  void deleteUser_whenHasOrders_throwsException() {
+    when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+    when(orderRepository.existsByUserId(1L)).thenReturn(true);
 
     assertThrows(InvalidOperationException.class, () -> userService.deleteUser(1L));
     verify(userRepository, never()).save(any());
+    verify(cartRepository, never()).delete(any());
   }
 
   @Test

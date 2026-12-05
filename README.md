@@ -116,7 +116,7 @@ Authorization: Bearer <token>
 | `GET` | `/api/users/{userId}` | Get user by ID | ADMIN |
 | `POST` | `/api/users` | Create a user | ADMIN |
 | `PATCH` | `/api/users/{userId}` | Update a user | ADMIN |
-| `DELETE` | `/api/users/{userId}` | Soft-delete a user | ADMIN |
+| `DELETE` | `/api/users/{userId}` | Soft-delete a user and remove their cart (blocked if the user has orders or is the last admin) | ADMIN |
 | `PATCH` | `/api/users/{userId}/restore` | Restore a soft-deleted user | ADMIN |
 
 ### Products
@@ -127,7 +127,7 @@ Authorization: Bearer <token>
 | `GET` | `/api/products/{productId}` | Get product by ID | Public |
 | `POST` | `/api/products` | Create a product | ADMIN |
 | `PATCH` | `/api/products/{productId}` | Update a product | ADMIN |
-| `DELETE` | `/api/products/{productId}` | Soft-delete a product (blocked if it is in any cart or any non-cancelled order) | ADMIN |
+| `DELETE` | `/api/products/{productId}` | Soft-delete a product (blocked if it is in a non-cancelled order; it is removed from all carts) | ADMIN |
 | `PATCH` | `/api/products/{productId}/restore` | Restore a soft-deleted product | ADMIN |
 | `PATCH` | `/api/products/{productId}/restock` | Add stock quantity | ADMIN |
 
@@ -160,11 +160,12 @@ Authorization: Bearer <token>
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
 | `POST` | `/api/orders` | Create order from cart | Authenticated |
+| `GET` | `/api/orders` | List orders (paginated). Admins see all (optional `userId` filter); users see their own | Authenticated |
 | `GET` | `/api/orders/user/{userId}` | List user orders (paginated) | Authenticated |
 | `GET` | `/api/orders/{orderId}` | Get order by ID | Authenticated |
 | `PATCH` | `/api/orders/{orderId}/cancel` | Cancel order (PENDING only; restores stock) | Authenticated |
-| `PATCH` | `/api/orders/{orderId}/pay` | Pay order (PENDING only) | Authenticated |
-| `PATCH` | `/api/orders/{orderId}/ship?shippingAddress=...&trackingNumber=...` | Ship order (PAID only; requires both params) | Authenticated |
+| `PATCH` | `/api/orders/{orderId}/pay` | Pay order (PENDING only; simulated, no payment provider) | Authenticated |
+| `PATCH` | `/api/orders/{orderId}/ship` | Ship order (PAID only; JSON body with `shippingAddress` and `trackingNumber`) | ADMIN |
 | `PATCH` | `/api/orders/{orderId}/deliver` | Deliver order (SHIPPED only) | Authenticated |
 
 **Order status flow** (paying records `paidAt`; shipping requires `shippingAddress` and `trackingNumber` and records `shippedAt`):
@@ -174,6 +175,8 @@ PENDING ──► PAID ──► SHIPPED ──► DELIVERED
   │
   └──► CANCELLED
 ```
+
+PENDING orders that are not paid within 24 hours are cancelled automatically and their stock is restored.
 
 **Order filters:** `status`, `minTotal`, `maxTotal`
 
