@@ -78,10 +78,14 @@ All variables are optional and have defaults. They are defined in `.env.example`
 | `DB_PASSWORD` | `secret` | Database password |
 | `JWT_SECRET` | `my-secret-key-for-jwt-token-signing-32-chars` | Secret key for JWT signing (min 32 chars) |
 | `JWT_EXPIRATION_HOURS` | `24` | Token lifetime in hours |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated list of origins allowed by CORS |
 | `ADMIN_EMAIL` | `admin@email.com` | Seed admin email |
 | `ADMIN_PASSWORD` | `admin123` | Seed admin password |
-| `DDL_AUTO` | `update` | Hibernate DDL strategy (`update`, `validate`, `none`) |
 | `SHOW_SQL` | `false` | Log SQL statements |
+
+### Database migrations
+
+The schema is managed with Flyway (`src/main/resources/db/migration`); Hibernate only validates it (`ddl-auto=validate`). Databases created by earlier versions are baselined at version 1 automatically and then receive the newer migrations. `PostgresIntegrationTest` runs the migrations against a real PostgreSQL with Testcontainers and is skipped when Docker is not available.
 
 On first startup, an admin user and 8 default categories are automatically created via `DataSeeder`.
 
