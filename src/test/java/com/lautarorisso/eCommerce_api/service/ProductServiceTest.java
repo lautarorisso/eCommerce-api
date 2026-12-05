@@ -81,14 +81,17 @@ class ProductServiceTest {
   }
 
   @Test
-  @DisplayName("deleteProduct - should throw InvalidOperationException when product is in any cart")
-  void deleteProduct_whenInCart_throwsException() {
+  @DisplayName("deleteProduct - should remove the product from every cart before soft deleting it")
+  void deleteProduct_removesProductFromCarts() {
     var productRef = new ProductEntity("Keyboard", "Mechanical keyboard", BigDecimal.valueOf(49.99), 10);
     when(productRepository.findById(1L)).thenReturn(Optional.of(productRef));
-    when(cartItemRepository.existsByProductId(1L)).thenReturn(true);
+    when(orderItemRepository.existsByProductIdAndOrder_StatusNot(1L, OrderStatus.CANCELLED)).thenReturn(false);
+    when(productRepository.save(any())).thenReturn(productRef);
 
-    assertThrows(InvalidOperationException.class, () -> productService.deleteProduct(1L));
-    verify(productRepository, never()).save(any());
+    productService.deleteProduct(1L);
+
+    verify(cartItemRepository).deleteByProductId(1L);
+    assertTrue(productRef.isDeleted());
   }
 
   @Test
@@ -96,7 +99,6 @@ class ProductServiceTest {
   void deleteProduct_whenNoReferences_softDeletesProduct() {
     var productToDelete = new ProductEntity("Keyboard", "Mechanical keyboard", BigDecimal.valueOf(49.99), 10);
     when(productRepository.findById(1L)).thenReturn(Optional.of(productToDelete));
-    when(cartItemRepository.existsByProductId(1L)).thenReturn(false);
     when(orderItemRepository.existsByProductIdAndOrder_StatusNot(1L, OrderStatus.CANCELLED)).thenReturn(false);
     when(productRepository.save(any())).thenReturn(productToDelete);
 
@@ -111,11 +113,11 @@ class ProductServiceTest {
   void deleteProduct_whenInActiveOrder_throwsException() {
     var product = new ProductEntity("Keyboard", "Mechanical keyboard", BigDecimal.valueOf(49.99), 10);
     when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-    when(cartItemRepository.existsByProductId(1L)).thenReturn(false);
     when(orderItemRepository.existsByProductIdAndOrder_StatusNot(1L, OrderStatus.CANCELLED)).thenReturn(true);
 
     assertThrows(InvalidOperationException.class, () -> productService.deleteProduct(1L));
     verify(productRepository, never()).save(any());
+    verify(cartItemRepository, never()).deleteByProductId(any());
   }
 
   @Test
@@ -123,7 +125,6 @@ class ProductServiceTest {
   void deleteProduct_whenOnlyInCancelledOrders_softDeletesProduct() {
     var product = new ProductEntity("Keyboard", "Mechanical keyboard", BigDecimal.valueOf(49.99), 10);
     when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-    when(cartItemRepository.existsByProductId(1L)).thenReturn(false);
     when(orderItemRepository.existsByProductIdAndOrder_StatusNot(1L, OrderStatus.CANCELLED)).thenReturn(false);
     when(productRepository.save(any())).thenReturn(product);
 

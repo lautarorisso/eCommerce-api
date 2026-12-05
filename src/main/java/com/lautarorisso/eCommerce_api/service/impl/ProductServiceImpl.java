@@ -103,13 +103,10 @@ public class ProductServiceImpl implements ProductService {
   public void deleteProduct(Long productId) {
     ProductEntity product = productRepository.findById(productId)
         .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
-    // T3/P1-5: Check any cart (not just active) to block deletion of referenced products
-    if (cartItemRepository.existsByProductId(productId)) {
-      throw new InvalidOperationException("Cannot delete product: it is in one or more carts");
-    }
     if (orderItemRepository.existsByProductIdAndOrder_StatusNot(productId, OrderStatus.CANCELLED)) {
       throw new InvalidOperationException("Cannot delete product: it is in one or more active orders");
     }
+    cartItemRepository.deleteByProductId(productId);
     product.softDelete();
     productRepository.save(product);
   }

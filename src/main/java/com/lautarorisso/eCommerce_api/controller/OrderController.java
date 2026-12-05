@@ -10,11 +10,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.lautarorisso.eCommerce_api.dto.request.ShipOrderRequest;
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.service.OrderService;
@@ -23,6 +25,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -43,6 +46,21 @@ public class OrderController {
   })
   public OrderDto createOrder(@RequestParam Long cartId) {
     return orderService.createOrder(cartId);
+  }
+
+  @GetMapping
+  @Operation(summary = "List orders", description = "Admins get all orders (optionally filtered by userId); regular users get their own orders")
+  @ApiResponses({
+      @ApiResponse(responseCode = "200", description = "Orders found"),
+      @ApiResponse(responseCode = "403", description = "Access denied")
+  })
+  public Page<OrderDto> listOrders(
+      @RequestParam(required = false) Long userId,
+      @RequestParam(required = false) OrderStatus status,
+      @RequestParam(required = false) BigDecimal minTotal,
+      @RequestParam(required = false) BigDecimal maxTotal,
+      @PageableDefault(size = 20) Pageable pageable) {
+    return orderService.getAllOrders(userId, status, minTotal, maxTotal, pageable);
   }
 
   @GetMapping("/user/{userId}")
@@ -84,7 +102,7 @@ public class OrderController {
 
   @PatchMapping("/{orderId}/pay")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @Operation(summary = "Pay an order", description = "Marks an order as PAID (only if it is PENDING)")
+  @Operation(summary = "Pay an order", description = "Marks an order as PAID (only if it is PENDING). Payment is simulated: no payment provider is integrated")
   @ApiResponses({
       @ApiResponse(responseCode = "204", description = "Order paid"),
       @ApiResponse(responseCode = "400", description = "Order cannot be paid in its current status"),
@@ -103,9 +121,8 @@ public class OrderController {
       @ApiResponse(responseCode = "404", description = "Order not found"),
       @ApiResponse(responseCode = "409", description = "Order cannot be shipped in its current status")
   })
-  public void shipOrder(@PathVariable Long orderId, @RequestParam String shippingAddress,
-      @RequestParam String trackingNumber) {
-    orderService.shipOrder(orderId, shippingAddress, trackingNumber);
+  public void shipOrder(@PathVariable Long orderId, @Valid @RequestBody ShipOrderRequest request) {
+    orderService.shipOrder(orderId, request.shippingAddress(), request.trackingNumber());
   }
 
   @PatchMapping("/{orderId}/deliver")

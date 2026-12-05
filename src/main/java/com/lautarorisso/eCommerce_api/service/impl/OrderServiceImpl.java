@@ -44,10 +44,10 @@ public class OrderServiceImpl implements OrderService {
   @Override
   public OrderDto createOrder(Long cartId) {
     CartEntity cart = cartRepository.findById(cartId).orElseThrow(() -> new ResourceNotFoundException("Cart", cartId));
+    securityUtils.assertOwnerOrAdmin(cart.getUser().getId());
     if (!cart.isActive()) {
       throw new InvalidOperationException("Cart is not active");
     }
-    securityUtils.assertOwnerOrAdmin(cart.getUser().getId());
     if (cart.isEmpty()) {
       throw new InvalidOperationException("Cart is empty");
     }
@@ -83,9 +83,13 @@ public class OrderServiceImpl implements OrderService {
   @Override
   public Page<OrderDto> getAllOrders(Long userId, OrderStatus status, BigDecimal minTotal, BigDecimal maxTotal,
       Pageable pageable) {
-    securityUtils.assertOwnerOrAdmin(userId);
+    Long effectiveUserId = userId;
+    if (effectiveUserId == null && !securityUtils.isAdmin()) {
+      effectiveUserId = securityUtils.getCurrentUserId();
+    }
+    securityUtils.assertOwnerOrAdmin(effectiveUserId);
     Specification<OrderEntity> spec = Specification
-        .where(OrderSpecification.userIdEquals(userId))
+        .where(OrderSpecification.userIdEquals(effectiveUserId))
         .and(OrderSpecification.statusEquals(status))
         .and(OrderSpecification.totalBetween(minTotal, maxTotal));
     return orderRepository.findAll(spec, pageable).map(orderMapper::toDto);
