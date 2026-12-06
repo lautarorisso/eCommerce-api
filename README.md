@@ -39,7 +39,7 @@ cp .env.example .env
 ```
 
 2. Set the two required secrets in `.env` (they have no default on purpose):
-   - `DB_PASSWORD`: any password for the local PostgreSQL container.
+   - `DB_PASSWORD`: any password for a new local PostgreSQL container. If you already have a `pgdata` volume from an earlier version, keep the password it was created with (the old default was `secret`), or change the role password in the database (`ALTER USER ... PASSWORD '...'`) and the value in `.env` together. PostgreSQL does not update the password of an existing volume from `POSTGRES_PASSWORD`, and you don't need to delete the volume.
    - `JWT_SECRET`: at least 32 characters. Generate one with `openssl rand -base64 48`.
 
 3. Build and start:

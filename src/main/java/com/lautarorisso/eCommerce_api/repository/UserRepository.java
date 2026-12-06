@@ -18,6 +18,9 @@ public interface UserRepository extends JpaRepository<UserEntity, Long>, JpaSpec
 
   long countByRole(Role role);
 
+  @Query(value = "SELECT COUNT(*) FROM users", nativeQuery = true)
+  long countIncludingDeleted();
+
   @Query(value = "SELECT * FROM users WHERE id = :id AND deleted_at IS NOT NULL", nativeQuery = true)
   Optional<UserEntity> findDeletedById(@Param("id") Long id);
 

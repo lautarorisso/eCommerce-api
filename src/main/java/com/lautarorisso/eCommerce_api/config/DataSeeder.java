@@ -37,7 +37,7 @@ public class DataSeeder implements CommandLineRunner {
   }
 
   private void seedAdmin() {
-    if (userRepository.count() == 0) {
+    if (userRepository.countIncludingDeleted() == 0) {
       UserEntity admin = new UserEntity("admin", DEMO_ADMIN_EMAIL,
           passwordEncoder.encode(DEMO_ADMIN_PASSWORD), Role.ADMIN);
       userRepository.save(admin);
