@@ -54,6 +54,7 @@ public class CartServiceImpl implements CartService {
       throw new InsufficientResourcesException(product.getName());
     }
     if (existingItem.isPresent()) {
+      existingItem.get().refreshUnitPrice(product.getUnitPrice());
       existingItem.get().changeQuantity(totalQty);
     } else {
       CartItemEntity newItem = new CartItemEntity(cart, product, quantity, product.getUnitPrice());
@@ -87,6 +88,7 @@ public class CartServiceImpl implements CartService {
     if (quantity > existingItem.getProduct().getStock()) {
       throw new InsufficientResourcesException(existingItem.getProduct().getName());
     }
+    existingItem.refreshUnitPrice(existingItem.getProduct().getUnitPrice());
     existingItem.changeQuantity(quantity);
     cartRepository.save(cart);
     return cartMapper.toDto(cart);

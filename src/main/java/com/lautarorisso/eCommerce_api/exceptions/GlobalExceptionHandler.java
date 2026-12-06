@@ -4,7 +4,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -58,6 +60,14 @@ public class GlobalExceptionHandler {
     log.error("Bad credentials attempt");
     return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
         .body(new ErrorResponse(HttpStatus.UNAUTHORIZED.value(), "Bad credentials"));
+  }
+
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+    log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+    return ResponseEntity.status(HttpStatus.CONFLICT)
+        .body(new ErrorResponse(HttpStatus.CONFLICT.value(),
+            "A record with the same unique value already exists (it may belong to a deleted record)"));
   }
 
   @ExceptionHandler(ConstraintViolationException.class)
@@ -132,6 +142,12 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ErrorResponse> handleGenericException(Exception ex) {
+    if (ex instanceof org.springframework.web.ErrorResponse frameworkError) {
+      HttpStatusCode status = frameworkError.getStatusCode();
+      log.warn("Request error ({}): {}", status.value(), ex.getMessage());
+      String message = status.value() == HttpStatus.NOT_FOUND.value() ? "Resource not found" : ex.getMessage();
+      return ResponseEntity.status(status).body(new ErrorResponse(status.value(), message));
+    }
     log.error("Unexpected error: {}", ex.getMessage(), ex);
     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
         .body(new ErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(), "An unexpected error occurred"));

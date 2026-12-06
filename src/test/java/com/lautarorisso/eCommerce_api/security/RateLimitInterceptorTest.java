@@ -124,4 +124,15 @@ class RateLimitInterceptorTest {
 
     assertEquals(200, registerResponse.getStatus());
   }
+
+  @Test
+  @DisplayName("doFilterInternal - should ignore a spoofed X-Forwarded-For header")
+  void doFilterInternal_spoofedForwardedFor_stillRateLimited() throws ServletException, IOException {
+    for (int i = 0; i < 6; i++) {
+      request.addHeader("X-Forwarded-For", "10.0.0." + i);
+      rateLimitInterceptor.doFilterInternal(request, response, filterChain);
+    }
+
+    assertEquals(429, response.getStatus());
+  }
 }

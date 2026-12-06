@@ -198,4 +198,21 @@ class CartServiceTest {
     assertEquals(0, cart.getItems().size());
     verify(cartRepository).save(cart);
   }
+
+  @Test
+  @DisplayName("addProduct - should refresh the unit price of an existing item")
+  void addProduct_existingItem_refreshesUnitPrice() {
+    var cart = new CartEntity(user);
+    cart.addItem(new com.lautarorisso.eCommerce_api.model.CartItemEntity(cart, product, 1, BigDecimal.valueOf(19.99)));
+    when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
+    doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
+    when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+    when(cartMapper.toDto(cart)).thenReturn(cartDto);
+
+    cartService.addProduct(1L, 1L, 1);
+
+    var item = cart.getItems().get(0);
+    org.junit.jupiter.api.Assertions.assertEquals(0, BigDecimal.valueOf(29.99).compareTo(item.getUnitPrice()));
+    org.junit.jupiter.api.Assertions.assertEquals(2, item.getQuantity());
+  }
 }

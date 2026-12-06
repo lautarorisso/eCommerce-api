@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,7 +15,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -27,6 +32,8 @@ class JwtAuthenticationFilterTest {
   @Mock
   private JwtService jwtService;
 
+  @Mock
+  private CustomUserDetailsService userDetailsService;
   @Mock
   private FilterChain filterChain;
 
@@ -52,6 +59,8 @@ class JwtAuthenticationFilterTest {
     when(claims.getSubject()).thenReturn("user@example.com");
     when(claims.get("userId", Long.class)).thenReturn(1L);
     when(claims.get("role", String.class)).thenReturn("USER");
+    when(userDetailsService.loadUserByUsername("user@example.com"))
+        .thenReturn(new User("user@example.com", "x", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
 
     jwtFilter.doFilterInternal(request, response, filterChain);
 
@@ -81,5 +90,44 @@ class JwtAuthenticationFilterTest {
 
     verify(filterChain).doFilter(request, response);
     assertNull(SecurityContextHolder.getContext().getAuthentication());
+  }
+
+  @Test
+  @DisplayName("doFilterInternal - should return 401 when the user no longer exists")
+  void doFilterInternal_withDeletedUser_returns401() throws ServletException, IOException {
+    request.addHeader("Authorization", "Bearer valid-token");
+    Claims claims = mock(Claims.class);
+    when(jwtService.getClaims("valid-token")).thenReturn(claims);
+    when(claims.getSubject()).thenReturn("gone@example.com");
+    when(claims.get("userId", Long.class)).thenReturn(7L);
+    when(claims.get("role", String.class)).thenReturn("USER");
+    when(userDetailsService.loadUserByUsername("gone@example.com"))
+        .thenThrow(new UsernameNotFoundException("Bad credentials"));
+
+    jwtFilter.doFilterInternal(request, response, filterChain);
+
+    assertEquals(401, response.getStatus());
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
+    verify(filterChain, never()).doFilter(any(), any());
+  }
+
+  @Test
+  @DisplayName("doFilterInternal - should use the current role from the database, not the token")
+  void doFilterInternal_roleChanged_usesDatabaseRole() throws ServletException, IOException {
+    request.addHeader("Authorization", "Bearer valid-token");
+    Claims claims = mock(Claims.class);
+    when(jwtService.getClaims("valid-token")).thenReturn(claims);
+    when(claims.getSubject()).thenReturn("user@example.com");
+    when(claims.get("userId", Long.class)).thenReturn(1L);
+    when(claims.get("role", String.class)).thenReturn("ADMIN");
+    when(userDetailsService.loadUserByUsername("user@example.com"))
+        .thenReturn(new User("user@example.com", "x", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+
+    jwtFilter.doFilterInternal(request, response, filterChain);
+
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    assertNotNull(auth);
+    assertTrue(auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).anyMatch("ROLE_USER"::equals));
+    assertFalse(auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).anyMatch("ROLE_ADMIN"::equals));
   }
 }
