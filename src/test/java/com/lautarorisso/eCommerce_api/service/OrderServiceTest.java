@@ -304,4 +304,31 @@ class OrderServiceTest {
     assertEquals(OrderStatus.CANCELLED, order.getStatus());
     assertEquals(10, product.getStock());
   }
+
+  @Test
+  @DisplayName("getAllOrders - should list only the caller's orders when no userId is given and the caller is not admin")
+  void getAllOrders_withoutUserIdAsNonAdmin_usesCurrentUser() {
+    when(securityUtils.isAdmin()).thenReturn(false);
+    when(securityUtils.getCurrentUserId()).thenReturn(5L);
+    when(orderRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class),
+        any(org.springframework.data.domain.Pageable.class)))
+        .thenReturn(org.springframework.data.domain.Page.empty());
+
+    var result = orderService.getAllOrders(null, null, null, null, org.springframework.data.domain.Pageable.unpaged());
+
+    assertTrue(result.isEmpty());
+    verify(securityUtils).assertOwnerOrAdmin(5L);
+  }
+
+  @Test
+  @DisplayName("getOrderById - should hide orders of other users behind a 404")
+  void getOrderById_whenNotOwner_throwsNotFound() {
+    var order = new OrderEntity(user);
+    when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+    doThrow(new org.springframework.security.access.AccessDeniedException("Access denied"))
+        .when(securityUtils).assertOwnerOrAdmin(anyLong());
+
+    assertThrows(com.lautarorisso.eCommerce_api.exceptions.ResourceNotFoundException.class,
+        () -> orderService.getOrderById(1L));
+  }
 }

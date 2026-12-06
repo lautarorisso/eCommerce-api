@@ -7,6 +7,7 @@ import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,10 +45,10 @@ public class OrderServiceImpl implements OrderService {
   @Override
   public OrderDto createOrder(Long cartId) {
     CartEntity cart = cartRepository.findById(cartId).orElseThrow(() -> new ResourceNotFoundException("Cart", cartId));
+    assertAccessOrNotFound(cart.getUser().getId(), "Cart", cartId);
     if (!cart.isActive()) {
       throw new InvalidOperationException("Cart is not active");
     }
-    securityUtils.assertOwnerOrAdmin(cart.getUser().getId());
     if (cart.isEmpty()) {
       throw new InvalidOperationException("Cart is empty");
     }
@@ -83,9 +84,13 @@ public class OrderServiceImpl implements OrderService {
   @Override
   public Page<OrderDto> getAllOrders(Long userId, OrderStatus status, BigDecimal minTotal, BigDecimal maxTotal,
       Pageable pageable) {
-    securityUtils.assertOwnerOrAdmin(userId);
+    Long effectiveUserId = userId;
+    if (effectiveUserId == null && !securityUtils.isAdmin()) {
+      effectiveUserId = securityUtils.getCurrentUserId();
+    }
+    securityUtils.assertOwnerOrAdmin(effectiveUserId);
     Specification<OrderEntity> spec = Specification
-        .where(OrderSpecification.userIdEquals(userId))
+        .where(OrderSpecification.userIdEquals(effectiveUserId))
         .and(OrderSpecification.statusEquals(status))
         .and(OrderSpecification.totalBetween(minTotal, maxTotal));
     return orderRepository.findAll(spec, pageable).map(orderMapper::toDto);
@@ -96,7 +101,7 @@ public class OrderServiceImpl implements OrderService {
   public OrderDto getOrderById(Long orderId) {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
-    securityUtils.assertOwnerOrAdmin(order.getUser().getId());
+    assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
     return orderMapper.toDto(order);
   }
 
@@ -105,7 +110,7 @@ public class OrderServiceImpl implements OrderService {
   public void cancelOrder(Long orderId) {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
-    securityUtils.assertOwnerOrAdmin(order.getUser().getId());
+    assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
     order.cancel();
     // Restore stock since it was decremented at order creation
     List<OrderItemEntity> items = order.getItems();
@@ -130,7 +135,7 @@ public class OrderServiceImpl implements OrderService {
   public void payOrder(Long orderId) {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
-    securityUtils.assertOwnerOrAdmin(order.getUser().getId());
+    assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
     // Stock was already decremented at order creation; no need to decrement again
     order.markAsPaid();
     orderRepository.save(order);
@@ -154,5 +159,13 @@ public class OrderServiceImpl implements OrderService {
     securityUtils.assertAdmin();
     order.markAsDelivered();
     orderRepository.save(order);
+  }
+
+  private void assertAccessOrNotFound(Long ownerId, String resource, Long id) {
+    try {
+      securityUtils.assertOwnerOrAdmin(ownerId);
+    } catch (AccessDeniedException e) {
+      throw new ResourceNotFoundException(resource, id);
+    }
   }
 }

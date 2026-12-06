@@ -94,13 +94,10 @@ public class UserServiceImpl implements UserService {
     if (user.getRole() == Role.ADMIN && userRepository.countByRole(Role.ADMIN) <= 1) {
       throw new InvalidOperationException("Cannot delete the last admin user");
     }
-    var cart = cartRepository.findByUserId(userId);
-    if (cart.isPresent() && cart.get().isActive()) {
-      throw new InvalidOperationException("Cannot delete user: user has an active cart");
-    }
     if (orderRepository.existsByUserId(userId)) {
       throw new InvalidOperationException("Cannot delete user: user has orders");
     }
+    cartRepository.findByUserId(userId).ifPresent(cartRepository::delete);
     user.softDelete();
     userRepository.save(user);
   }
@@ -115,6 +112,9 @@ public class UserServiceImpl implements UserService {
     }
     user.restore();
     UserEntity savedUser = userRepository.save(user);
+    if (cartRepository.findByUserId(userId).isEmpty()) {
+      cartRepository.save(new CartEntity(savedUser));
+    }
     return userMapper.toDto(savedUser);
   }
 
