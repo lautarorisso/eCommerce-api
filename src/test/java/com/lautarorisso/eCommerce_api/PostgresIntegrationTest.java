@@ -34,9 +34,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {
-    "JWT_SECRET=REDACTED",
-    "ADMIN_PASSWORD=REDACTED",
-    "DB_PASSWORD=unused"
+    "JWT_SECRET=${random.value}${random.value}",
+    "DB_PASSWORD=${random.value}"
 })
 @AutoConfigureMockMvc
 class PostgresIntegrationTest {
@@ -74,7 +73,7 @@ class PostgresIntegrationTest {
 
   private synchronized String adminToken() throws Exception {
     if (adminToken == null) {
-      adminToken = login("admin@email.com", "REDACTED");
+      adminToken = login("admin@demo.com", "Admin1234");
     }
     return adminToken;
   }

@@ -57,7 +57,7 @@ class ECommerceApiIntegrationTest {
   @Test
   @DisplayName("Full flow: register -> login -> add to cart -> create order")
   void fullFlow_registerToAddToCartToCreateOrder() throws Exception {
-    String adminToken = login("admin@email.com", "REDACTED");
+    String adminToken = login("admin@demo.com", "Admin1234");
 
     mockMvc.perform(post("/api/products")
             .header("Authorization", "Bearer " + adminToken)

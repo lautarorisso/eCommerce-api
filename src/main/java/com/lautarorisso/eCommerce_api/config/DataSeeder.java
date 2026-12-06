@@ -2,7 +2,6 @@ package com.lautarorisso.eCommerce_api.config;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -27,11 +26,8 @@ public class DataSeeder implements CommandLineRunner {
   private final CartRepository cartRepository;
   private final PasswordEncoder passwordEncoder;
 
-  @Value("${admin.email}")
-  private String adminEmail;
-
-  @Value("${admin.password}")
-  private String adminPassword;
+  private static final String DEMO_ADMIN_EMAIL = "admin@demo.com";
+  private static final String DEMO_ADMIN_PASSWORD = "Admin1234";
 
   @Transactional
   @Override
@@ -41,9 +37,9 @@ public class DataSeeder implements CommandLineRunner {
   }
 
   private void seedAdmin() {
-    if (!userRepository.existsByEmail(adminEmail)) {
-      UserEntity admin = new UserEntity("admin", adminEmail,
-          passwordEncoder.encode(adminPassword), Role.ADMIN);
+    if (userRepository.count() == 0) {
+      UserEntity admin = new UserEntity("admin", DEMO_ADMIN_EMAIL,
+          passwordEncoder.encode(DEMO_ADMIN_PASSWORD), Role.ADMIN);
       userRepository.save(admin);
       cartRepository.save(new CartEntity(admin));
     }

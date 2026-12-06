@@ -16,7 +16,7 @@ class JwtServiceTest {
   @BeforeEach
   void setUp() {
     jwtService = new JwtService();
-    ReflectionTestUtils.setField(jwtService, "secret", "REDACTED");
+    ReflectionTestUtils.setField(jwtService, "secret", java.util.UUID.randomUUID().toString() + java.util.UUID.randomUUID());
     ReflectionTestUtils.setField(jwtService, "expirationHours", 24);
     jwtService.init();
   }
