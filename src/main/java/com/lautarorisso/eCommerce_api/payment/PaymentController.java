@@ -61,6 +61,9 @@ public class PaymentController {
       @RequestParam(value = "type", required = false) String type,
       @RequestHeader(value = "x-signature", required = false) String signature,
       @RequestHeader(value = "x-request-id", required = false) String requestId,
+      @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @io.swagger.v3.oas.annotations.media.Content(
+          examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
+              value = "{\"action\":\"payment.updated\",\"type\":\"payment\",\"data\":{\"id\":\"123456789\"}}")))
       @RequestBody(required = false) Map<String, Object> body) {
     String dataId = dataIdParam;
     if (dataId == null && body != null && body.get("data") instanceof Map<?, ?> data && data.get("id") != null) {

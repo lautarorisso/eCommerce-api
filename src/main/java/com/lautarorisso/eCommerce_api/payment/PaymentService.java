@@ -29,8 +29,13 @@ public class PaymentService {
     PAID, PAID_AFTER_EXPIRATION, REFUNDED, CANCELLED, RECORDED, DUPLICATE, IGNORED
   }
 
-  public record CheckoutDto(Long orderId, String preferenceId, String checkoutUrl, String sandboxCheckoutUrl,
-      LocalDateTime reservationExpiresAt) {
+  @io.swagger.v3.oas.annotations.media.Schema(description = "Mercado Pago checkout for an order")
+  public record CheckoutDto(
+      @io.swagger.v3.oas.annotations.media.Schema(example = "12") Long orderId,
+      @io.swagger.v3.oas.annotations.media.Schema(example = "123456789-abcd-1234-abcd-1234567890ab") String preferenceId,
+      @io.swagger.v3.oas.annotations.media.Schema(example = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String checkoutUrl,
+      @io.swagger.v3.oas.annotations.media.Schema(description = "Open this one with a test access token", example = "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String sandboxCheckoutUrl,
+      @io.swagger.v3.oas.annotations.media.Schema(example = "2026-12-07T15:15:00") LocalDateTime reservationExpiresAt) {
   }
 
   private final OrderRepository orderRepository;

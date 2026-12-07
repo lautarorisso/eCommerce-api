@@ -27,12 +27,14 @@ public record SalesMetricsDto(
     @Schema(description = "Products with 5 or fewer units available", example = "2")
     long lowStockProducts) {
 
-  public record StatusMetric(long orders, BigDecimal amount) {
+  public record StatusMetric(@Schema(example = "3") long orders, @Schema(example = "149.70") BigDecimal amount) {
   }
 
-  public record TopProduct(String name, long unitsSold, BigDecimal revenue) {
+  public record TopProduct(@Schema(example = "Bluetooth Speaker") String name, @Schema(example = "6") long unitsSold,
+      @Schema(example = "354.00") BigDecimal revenue) {
   }
 
-  public record StockSummary(long available, long reserved, long sold) {
+  public record StockSummary(@Schema(example = "1180") long available, @Schema(example = "4") long reserved,
+      @Schema(example = "16") long sold) {
   }
 }

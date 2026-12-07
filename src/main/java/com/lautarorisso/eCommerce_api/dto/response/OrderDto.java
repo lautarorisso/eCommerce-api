@@ -32,7 +32,7 @@ public record OrderDto(
     @Schema(description = "How the customer pays; decides the reservation window", example = "CARD")
     PaymentMethod paymentMethod,
 
-    @Schema(description = "Until when the stock stays reserved while the order is unpaid")
+    @Schema(description = "Until when the stock stays reserved while the order is unpaid", example = "2026-12-07T15:15:00")
     LocalDateTime reservationExpiresAt,
 
     @Schema(description = "Last payment status reported by the payment provider", example = "approved")
