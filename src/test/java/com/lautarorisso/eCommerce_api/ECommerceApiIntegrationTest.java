@@ -41,6 +41,15 @@ class ECommerceApiIntegrationTest {
   @Autowired
   private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
+  /** Creates a regular user straight in the database: avoids the register/login rate limits. */
+  private String createUserToken(String username, String email) {
+    var user = userRepository.save(new com.lautarorisso.eCommerce_api.model.UserEntity(
+        username, email, passwordEncoder.encode(java.util.UUID.randomUUID().toString()),
+        com.lautarorisso.eCommerce_api.enums.Role.USER));
+    cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(user));
+    return jwtService.createToken(user.getId(), email, "USER");
+  }
+
   private String createAdminAndLogin() throws Exception {
     String email = "test-admin-" + java.util.UUID.randomUUID() + "@example.com";
     String password = java.util.UUID.randomUUID().toString();
@@ -237,7 +246,7 @@ class ECommerceApiIntegrationTest {
   void stockReservation_andWebhook_endToEnd() throws Exception {
     String adminToken = createAdminAndLogin();
     long productId = createProduct(adminToken, "ReservedMouse", 5);
-    String userToken = registerAndLogin("payer", "payer@example.com", "password123");
+    String userToken = createUserToken("payer", "payer@example.com");
     long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
         .andReturn().getResponse().getContentAsString(), "id");
 
@@ -275,7 +284,7 @@ class ECommerceApiIntegrationTest {
   void adminMetrics() throws Exception {
     String adminToken = createAdminAndLogin();
     long productId = createProduct(adminToken, "MetricsMouse", 5);
-    String userToken = registerAndLogin("buyer", "buyer@example.com", "password123");
+    String userToken = createUserToken("buyer", "buyer@example.com");
     long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
         .andReturn().getResponse().getContentAsString(), "id");
     long orderId = orderTwoOf(userToken, userId, productId);
@@ -298,7 +307,7 @@ class ECommerceApiIntegrationTest {
   void demoReset_restoresInitialState() throws Exception {
     String adminToken = createAdminAndLogin();
     long extra = createProduct(adminToken, "ResetExtraProduct", 5);
-    String userToken = registerAndLogin("temp", "temp@example.com", "password123");
+    String userToken = createUserToken("temp", "temp@example.com");
     long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
         .andReturn().getResponse().getContentAsString(), "id");
     orderTwoOf(userToken, userId, extra);
