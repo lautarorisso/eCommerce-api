@@ -47,7 +47,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-`docker compose` fails with a clear message if a required secret is missing. `.env` is git-ignored and excluded from the Docker image. The app will be available at `http://localhost:8080` and Swagger UI at `http://localhost:8080/swagger-ui.html`.
+`docker compose` fails with a clear message if a required secret is missing. `.env` is git-ignored and excluded from the Docker image. The app will be available at `http://localhost:8080` and Scalar API reference at `http://localhost:8080/scalar` (with "Login as customer / admin" buttons when demo mode is on; Swagger UI is still at `/swagger-ui.html`).
 
 To stop and remove containers:
 ```bash

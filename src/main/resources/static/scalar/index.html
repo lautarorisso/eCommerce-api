@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>eCommerce API - Scalar</title>
+  <style>
+    body { margin: 0; }
+    #demo-bar { display: flex; gap: .5rem; align-items: center; padding: .6rem 1rem; font: 14px system-ui, sans-serif;
+      border-bottom: 1px solid #e5e7eb; background: #fafafa; flex-wrap: wrap; }
+    #demo-bar button { padding: .35rem .8rem; border: 1px solid #111; background: #111; color: #fff; border-radius: 6px; cursor: pointer; }
+    #demo-bar button.secondary { background: #fff; color: #111; }
+    #demo-status { color: #555; }
+  </style>
+</head>
+<body>
+  <div id="demo-bar">
+    <strong>Sandbox</strong>
+    <button id="login-customer">Login as customer</button>
+    <button id="login-admin" class="secondary">Login as admin</button>
+    <span id="demo-status">Pick a role to get a token and try the protected endpoints.</span>
+  </div>
+  <div id="app"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+  <script>
+    var baseConfig = { url: '/v3/api-docs', theme: 'default', hideClientButton: false };
+    var reference = Scalar.createApiReference('#app', baseConfig);
+
+    function applyToken(token) {
+      var auth = {
+        preferredSecurityScheme: 'bearerAuth',
+        securitySchemes: { bearerAuth: { token: token } },
+        http: { bearer: { token: token } }
+      };
+      if (reference && typeof reference.updateConfiguration === 'function') {
+        reference.updateConfiguration(Object.assign({}, baseConfig, { authentication: auth }));
+      } else {
+        reference = Scalar.createApiReference('#app', Object.assign({}, baseConfig, { authentication: auth }));
+      }
+    }
+
+    async function demoLogin(role) {
+      var status = document.getElementById('demo-status');
+      status.textContent = 'Logging in...';
+      try {
+        var res = await fetch('/api/auth/demo-login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role: role })
+        });
+        if (!res.ok) {
+          status.textContent = res.status === 404 ? 'Demo mode is disabled on this server.' : 'Demo login failed (' + res.status + ').';
+          return;
+        }
+        var data = await res.json();
+        applyToken(data.token);
+        status.textContent = 'Logged in as ' + data.email + ' (' + data.role + '). The token is already loaded in "Authentication".';
+      } catch (e) {
+        status.textContent = 'Could not reach the API.';
+      }
+    }
+
+    document.getElementById('login-customer').addEventListener('click', function () { demoLogin('CUSTOMER'); });
+    document.getElementById('login-admin').addEventListener('click', function () { demoLogin('ADMIN'); });
+  </script>
+</body>
+</html>

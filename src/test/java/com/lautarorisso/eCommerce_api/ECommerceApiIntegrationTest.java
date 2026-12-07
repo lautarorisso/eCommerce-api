@@ -324,4 +324,22 @@ class ECommerceApiIntegrationTest {
     org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT sold_stock FROM products WHERE name = 'Bluetooth Speaker'", Integer.class));
     mockMvc.perform(post("/api/auth/demo-login")).andExpect(status().isOk());
   }
+
+  @Test
+  @DisplayName("Scalar is served at /scalar and the OpenAPI document carries problem+json examples")
+  void scalar_andOpenApiExamples() throws Exception {
+    mockMvc.perform(get("/scalar")).andExpect(status().isOk())
+        .andExpect(forwardedUrl("/scalar/index.html"));
+    mockMvc.perform(get("/scalar/index.html")).andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("demo-login")));
+
+    mockMvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.components.schemas.Problem").exists())
+        .andExpect(jsonPath("$.paths['/api/products/{productId}'].get.responses['404'].content['application/problem+json'].example.status").value(404))
+        .andExpect(jsonPath("$.paths['/api/orders'].post.responses['401'].content['application/problem+json'].example.status").value(401))
+        .andExpect(jsonPath("$.paths['/api/auth/demo-login']").exists())
+        .andExpect(jsonPath("$.paths['/api/payments/webhook']").exists())
+        .andExpect(jsonPath("$.paths['/api/admin/metrics']").exists());
+  }
 }
