@@ -79,6 +79,14 @@ Configuration comes from `.env` (see `.env.example`). **Secrets are required and
 | `APP_BASE_URL` | No | `http://localhost:8080` | Public URL of the API, used for the webhook and return URLs. Mercado Pago can only call a public URL (use a tunnel such as ngrok in local) |
 | `PAYMENTS_MANUAL` | No | `false` | Enables `PATCH /api/orders/{id}/pay`, which marks an order as paid without charging (development only) |
 
+## Demo sandbox
+
+With `DEMO_MODE=true` the API runs as a public sandbox:
+
+- `POST /api/auth/demo-login` returns a token instantly, with no credentials: `{"role":"CUSTOMER"}` (default) or `{"role":"ADMIN"}`.
+- The **demo admin** can create products (`POST /api/products`), restock them, ship and deliver orders (`PATCH /api/orders/{id}/ship`, `/deliver`) and read sales metrics (`GET /api/admin/metrics`: revenue, orders per status, best sellers, stock available / reserved / sold). It cannot create, edit or delete users.
+- **Every 6 hours** (`demo.reset-cron`, default `0 0 */6 * * *`) the sandbox is reset: all orders and carts are cleared, every user except the two demo accounts is removed, products created by visitors are deleted and the 30 catalog products get their initial stock back (product ids stay the same).
+
 ## Stock and payments (Mercado Pago sandbox)
 
 ### Stock states

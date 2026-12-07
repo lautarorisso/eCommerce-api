@@ -20,6 +20,15 @@ class ECommerceApiIntegrationTest {
   @Autowired
   private MockMvc mockMvc;
 
+  @Autowired
+  private com.lautarorisso.eCommerce_api.security.JwtService jwtService;
+
+  @Autowired
+  private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+  @Autowired
+  private com.lautarorisso.eCommerce_api.demo.DemoResetService demoResetService;
+
   @org.springframework.test.context.bean.override.mockito.MockitoBean
   private com.lautarorisso.eCommerce_api.payment.PaymentGateway paymentGateway;
 
@@ -32,6 +41,15 @@ class ECommerceApiIntegrationTest {
   @Autowired
   private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
+  /** Creates a regular user straight in the database: avoids the register/login rate limits. */
+  private String createUserToken(String username, String email) {
+    var user = userRepository.save(new com.lautarorisso.eCommerce_api.model.UserEntity(
+        username, email, passwordEncoder.encode(java.util.UUID.randomUUID().toString()),
+        com.lautarorisso.eCommerce_api.enums.Role.USER));
+    cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(user));
+    return jwtService.createToken(user.getId(), email, "USER");
+  }
+
   private String createAdminAndLogin() throws Exception {
     String email = "test-admin-" + java.util.UUID.randomUUID() + "@example.com";
     String password = java.util.UUID.randomUUID().toString();
@@ -39,7 +57,7 @@ class ECommerceApiIntegrationTest {
         "admin-" + email.substring(11, 19), email, passwordEncoder.encode(password),
         com.lautarorisso.eCommerce_api.enums.Role.ADMIN));
     cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(admin));
-    return login(email, password);
+    return jwtService.createToken(admin.getId(), email, "ADMIN");
   }
 
   private String login(String email, String password) throws Exception {
@@ -228,7 +246,7 @@ class ECommerceApiIntegrationTest {
   void stockReservation_andWebhook_endToEnd() throws Exception {
     String adminToken = createAdminAndLogin();
     long productId = createProduct(adminToken, "ReservedMouse", 5);
-    String userToken = registerAndLogin("payer", "payer@example.com", "password123");
+    String userToken = createUserToken("payer", "payer@example.com");
     long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
         .andReturn().getResponse().getContentAsString(), "id");
 
@@ -259,5 +277,51 @@ class ECommerceApiIntegrationTest {
     mockMvc.perform(get("/api/orders/" + secondOrder).header("Authorization", "Bearer " + userToken))
         .andExpect(jsonPath("$.status").value("CANCELLED"));
     mockMvc.perform(get("/api/products/" + productId)).andExpect(jsonPath("$.stock").value(3));
+  }
+
+  @Test
+  @DisplayName("Admin metrics reflect paid orders and are forbidden to customers")
+  void adminMetrics() throws Exception {
+    String adminToken = createAdminAndLogin();
+    long productId = createProduct(adminToken, "MetricsMouse", 5);
+    String userToken = createUserToken("buyer", "buyer@example.com");
+    long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
+        .andReturn().getResponse().getContentAsString(), "id");
+    long orderId = orderTwoOf(userToken, userId, productId);
+    mockMvc.perform(patch("/api/orders/" + orderId + "/pay").header("Authorization", "Bearer " + userToken))
+        .andExpect(status().isNoContent());
+
+    mockMvc.perform(get("/api/admin/metrics").header("Authorization", "Bearer " + userToken))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/admin/metrics").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.paidOrders").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+        .andExpect(jsonPath("$.revenue").value(org.hamcrest.Matchers.greaterThanOrEqualTo(20.0)))
+        .andExpect(jsonPath("$.ordersByStatus.PAID.orders").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+        .andExpect(jsonPath("$.topProducts").isArray())
+        .andExpect(jsonPath("$.stock.sold").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)));
+  }
+
+  @Test
+  @DisplayName("Reset removes orders, extra users and products, and restores the catalog stock")
+  void demoReset_restoresInitialState() throws Exception {
+    String adminToken = createAdminAndLogin();
+    long extra = createProduct(adminToken, "ResetExtraProduct", 5);
+    String userToken = createUserToken("temp", "temp@example.com");
+    long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
+        .andReturn().getResponse().getContentAsString(), "id");
+    orderTwoOf(userToken, userId, extra);
+    jdbc.update("UPDATE products SET stock = 1, sold_stock = 9 WHERE name = 'Bluetooth Speaker'");
+
+    demoResetService.reset();
+
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM orders", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE name = 'ResetExtraProduct'", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = 'temp@example.com'", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(30, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(50, jdbc.queryForObject("SELECT stock FROM products WHERE name = 'Bluetooth Speaker'", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT sold_stock FROM products WHERE name = 'Bluetooth Speaker'", Integer.class));
+    mockMvc.perform(post("/api/auth/demo-login")).andExpect(status().isOk());
   }
 }
