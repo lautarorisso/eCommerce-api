@@ -33,61 +33,51 @@ REST API for an e-commerce system with shopping cart, order management, and JWT 
 
 **Prerequisites:** Docker with Docker Compose.
 
+1. Create your `.env` from the template:
 ```bash
-docker compose up --build
-```
-
-That's it. Every setting has a default value, so no extra configuration is needed. The app will be available at `http://localhost:8080` and Swagger UI at `http://localhost:8080/swagger-ui.html`.
-
-Default admin credentials: `admin@email.com` / `REDACTED`.
-
-> The defaults are meant for local development. Change the secrets before deploying anywhere else.
-
-### Custom configuration
-
-To use your own values, edit `.env.example` and copy it to `.env` (Docker Compose reads it automatically):
-
-```bash
-# 1. Edit the values you want to change in .env.example
-# 2. Copy it:
 cp .env.example .env
-# 3. Start again:
+```
+
+2. Set the two required secrets in `.env` (they have no default on purpose):
+   - `DB_PASSWORD`: any password for a new local PostgreSQL container. If you already have a `pgdata` volume from an earlier version, keep the password it was created with (the old default was `secret`), or change the role password in the database (`ALTER USER ... PASSWORD '...'`) and the value in `.env` together. PostgreSQL does not update the password of an existing volume from `POSTGRES_PASSWORD`, and you don't need to delete the volume.
+   - `JWT_SECRET`: at least 32 characters. Generate one with `openssl rand -base64 48`.
+
+3. Build and start:
+```bash
 docker compose up --build
 ```
 
-Tip: generate a strong JWT secret with `openssl rand -base64 48`. `.env` is git-ignored and excluded from the Docker image.
+`docker compose` fails with a clear message if a required secret is missing. `.env` is git-ignored and excluded from the Docker image. The app will be available at `http://localhost:8080` and Swagger UI at `http://localhost:8080/swagger-ui.html`.
 
 To stop and remove containers:
 ```bash
 docker compose down
 ```
-Add `-v` to also remove the database volume:
+Add `-v` to also remove the database volume (all data is lost):
 ```bash
 docker compose down -v
 ```
 
 ## Environment Variables
 
-All variables are optional and have defaults. They are defined in `.env.example` and consumed by `docker-compose.yml`.
+Configuration comes from `.env` (see `.env.example`). **Secrets are required and have no default**; everything else has a harmless default.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `APP_PORT` | `8080` | Host port where the API is published |
-| `DB_PORT` | `5432` | Host port where Postgres is published (localhost only) |
-| `DB_USER` | `user` | Database username |
-| `DB_PASSWORD` | `secret` | Database password |
-| `JWT_SECRET` | `REDACTED` | Secret key for JWT signing (min 32 chars) |
-| `JWT_EXPIRATION_HOURS` | `24` | Token lifetime in hours |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Comma-separated list of origins allowed by CORS |
-| `ADMIN_EMAIL` | `admin@email.com` | Seed admin email |
-| `ADMIN_PASSWORD` | `REDACTED` | Seed admin password |
-| `SHOW_SQL` | `false` | Log SQL statements |
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DB_PASSWORD` | Yes | - | Database password |
+| `JWT_SECRET` | Yes | - | Secret key for JWT signing (min 32 chars) |
+| `APP_PORT` | No | `8080` | Host port where the API is published |
+| `DB_PORT` | No | `5432` | Host port where Postgres is published (localhost only) |
+| `DB_USER` | No | `user` | Database username |
+| `JWT_EXPIRATION_HOURS` | No | `24` | Token lifetime in hours |
+| `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000,http://localhost:5173` | Comma-separated list of origins allowed by CORS |
+| `SHOW_SQL` | No | `false` | Log SQL statements |
 
 ### Database migrations
 
 The schema is managed with Flyway (`src/main/resources/db/migration`); Hibernate only validates it (`ddl-auto=validate`). Databases created by earlier versions are baselined at version 1 automatically and then receive the newer migrations. `PostgresIntegrationTest` runs the migrations against a real PostgreSQL with Testcontainers and is skipped when Docker is not available.
 
-On first startup, an admin user and 8 default categories are automatically created via `DataSeeder`.
+On startup, `DataSeeder` creates 8 default categories (only when there are none).
 
 ## Authentication Flow
 

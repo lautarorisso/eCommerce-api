@@ -20,6 +20,25 @@ class ECommerceApiIntegrationTest {
   @Autowired
   private MockMvc mockMvc;
 
+  @Autowired
+  private com.lautarorisso.eCommerce_api.repository.UserRepository userRepository;
+
+  @Autowired
+  private com.lautarorisso.eCommerce_api.repository.CartRepository cartRepository;
+
+  @Autowired
+  private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+  private String createAdminAndLogin() throws Exception {
+    String email = "test-admin@example.com";
+    String password = java.util.UUID.randomUUID().toString();
+    var admin = userRepository.save(new com.lautarorisso.eCommerce_api.model.UserEntity(
+        "test-admin", email, passwordEncoder.encode(password),
+        com.lautarorisso.eCommerce_api.enums.Role.ADMIN));
+    cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(admin));
+    return login(email, password);
+  }
+
   private String login(String email, String password) throws Exception {
     var result = mockMvc.perform(post("/api/auth/login")
             .contentType(MediaType.APPLICATION_JSON)
@@ -57,7 +76,7 @@ class ECommerceApiIntegrationTest {
   @Test
   @DisplayName("Full flow: register -> login -> add to cart -> create order")
   void fullFlow_registerToAddToCartToCreateOrder() throws Exception {
-    String adminToken = login("admin@email.com", "REDACTED");
+    String adminToken = createAdminAndLogin();
 
     mockMvc.perform(post("/api/products")
             .header("Authorization", "Bearer " + adminToken)

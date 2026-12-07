@@ -12,11 +12,7 @@ spring:
     enabled: false
 
 jwt:
-  secret: REDACTED
+  secret: ${random.value}${random.value}
   expiration-hours: 24
-
-admin:
-  email: admin@email.com
-  password: REDACTED
 
 logging.level.org.hibernate.SQL: DEBUG
