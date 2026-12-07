@@ -38,14 +38,15 @@ public class OrderController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @Operation(summary = "Create an order", description = "Creates an order from a cart and marks the cart as checked out")
+  @Operation(summary = "Create an order", description = "Creates an order from a cart, reserves the stock and marks the cart as checked out. The reservation lasts 15 minutes for CARD (card or wallet) and 24 hours for TRANSFER; after that the stock goes back to available")
   @ApiResponses({
       @ApiResponse(responseCode = "201", description = "Order created"),
       @ApiResponse(responseCode = "400", description = "Cart is empty or invalid"),
       @ApiResponse(responseCode = "404", description = "Cart not found")
   })
-  public OrderDto createOrder(@RequestParam Long cartId) {
-    return orderService.createOrder(cartId);
+  public OrderDto createOrder(@RequestParam Long cartId,
+      @RequestParam(defaultValue = "CARD") com.lautarorisso.eCommerce_api.enums.PaymentMethod paymentMethod) {
+    return orderService.createOrder(cartId, paymentMethod);
   }
 
   @GetMapping
@@ -102,7 +103,7 @@ public class OrderController {
 
   @PatchMapping("/{orderId}/pay")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  @Operation(summary = "Pay an order", description = "Marks an order as PAID (only if it is PENDING). Payment is simulated: no payment provider is integrated")
+  @Operation(summary = "Pay an order", description = "Marks an order as PAID without charging (only if it is PENDING). Disabled unless PAYMENTS_MANUAL=true; use POST /api/orders/{orderId}/payment for the Mercado Pago flow")
   @ApiResponses({
       @ApiResponse(responseCode = "204", description = "Order paid"),
       @ApiResponse(responseCode = "400", description = "Order cannot be paid in its current status"),

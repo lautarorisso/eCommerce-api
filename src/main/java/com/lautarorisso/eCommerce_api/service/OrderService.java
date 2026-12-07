@@ -9,7 +9,11 @@ import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 
 public interface OrderService {
-  OrderDto createOrder(Long cartId);
+  default OrderDto createOrder(Long cartId) {
+    return createOrder(cartId, com.lautarorisso.eCommerce_api.enums.PaymentMethod.CARD);
+  }
+
+  OrderDto createOrder(Long cartId, com.lautarorisso.eCommerce_api.enums.PaymentMethod paymentMethod);
 
   Page<OrderDto> getAllOrders(Long userId, OrderStatus status, BigDecimal minTotal, BigDecimal maxTotal,
       Pageable pageable);

@@ -53,6 +53,11 @@ class OrderServiceTest {
   @InjectMocks
   private OrderServiceImpl orderService;
 
+  @org.junit.jupiter.api.BeforeEach
+  void enableManualPayment() {
+    org.springframework.test.util.ReflectionTestUtils.setField(orderService, "manualPayEnabled", true);
+  }
+
   private UserEntity user;
   private ProductEntity product;
   private OrderDto orderDto;
@@ -65,7 +70,7 @@ class OrderServiceTest {
 
     product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100);
 
-    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L);
+    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null);
   }
 
   @Test

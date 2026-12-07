@@ -44,21 +44,25 @@ class OrderExpirationTaskTest {
     var product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 5);
     var order = new OrderEntity(user);
     order.addItem(new OrderItemEntity(order, product, 2, BigDecimal.valueOf(29.99)));
-    when(orderRepository.findByStatusAndCreatedAtBefore(eq(OrderStatus.PENDING), any(LocalDateTime.class)))
+    order.reserveStock(com.lautarorisso.eCommerce_api.enums.PaymentMethod.CARD);
+    org.springframework.test.util.ReflectionTestUtils.setField(order, "reservationExpiresAt", LocalDateTime.now().minusMinutes(1));
+    when(orderRepository.findByIdForUpdate(any())).thenReturn(java.util.Optional.of(order));
+    when(orderRepository.findByStatusAndStockStatusAndReservationExpiresAtBefore(eq(OrderStatus.PENDING), eq(com.lautarorisso.eCommerce_api.enums.StockStatus.RESERVED), any(LocalDateTime.class)))
         .thenReturn(List.of(order));
 
     task.cancelExpiredOrders();
 
     assertEquals(OrderStatus.CANCELLED, order.getStatus());
-    assertEquals(7, product.getStock());
+    assertEquals(5, product.getStock());
+    assertEquals(0, product.getReservedStock());
     verify(productRepository).save(product);
-    verify(orderRepository).saveAll(List.of(order));
+    verify(orderRepository).save(order);
   }
 
   @Test
   @DisplayName("cancelExpiredOrders - should do nothing when there are no expired orders")
   void cancelExpiredOrders_withNoExpiredOrders_doesNothing() {
-    when(orderRepository.findByStatusAndCreatedAtBefore(eq(OrderStatus.PENDING), any(LocalDateTime.class)))
+    when(orderRepository.findByStatusAndStockStatusAndReservationExpiresAtBefore(eq(OrderStatus.PENDING), eq(com.lautarorisso.eCommerce_api.enums.StockStatus.RESERVED), any(LocalDateTime.class)))
         .thenReturn(List.of());
 
     task.cancelExpiredOrders();

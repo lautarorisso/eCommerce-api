@@ -6,6 +6,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
+import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
+import com.lautarorisso.eCommerce_api.enums.StockStatus;
+import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -52,6 +55,17 @@ public class OrderEntity {
   private String trackingNumber;
   private LocalDateTime paidAt;
   private LocalDateTime shippedAt;
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private StockStatus stockStatus = StockStatus.NONE;
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20)
+  private PaymentMethod paymentMethod;
+  private LocalDateTime reservationExpiresAt;
+  @Column(length = 64)
+  private String paymentId;
+  @Column(length = 32)
+  private String paymentStatus;
 
   public OrderEntity(UserEntity user) {
     if (user == null) {
@@ -68,8 +82,76 @@ public class OrderEntity {
     if (status != OrderStatus.PENDING) {
       throw new IllegalStateException("Only pending orders can be paid");
     }
+    commitStock();
     this.paidAt = LocalDateTime.now();
     this.status = OrderStatus.PAID;
+  }
+
+  /** available -> reserved for every item. All-or-nothing: nothing changes if any item lacks stock. */
+  public void reserveStock(PaymentMethod method) {
+    if (stockStatus != StockStatus.NONE) {
+      throw new IllegalStateException("Stock was already handled for this order");
+    }
+    for (OrderItemEntity item : items) {
+      if (item.getProduct().getStock() < item.getQuantity()) {
+        throw new InsufficientResourcesException(item.getProduct().getName());
+      }
+    }
+    for (OrderItemEntity item : items) {
+      item.getProduct().reserve(item.getQuantity());
+    }
+    this.paymentMethod = method;
+    this.reservationExpiresAt = LocalDateTime.now().plus(method.reservationTtl());
+    this.stockStatus = StockStatus.RESERVED;
+  }
+
+  /** reserved -> available. Returns false (and does nothing) when there is nothing reserved: safe to call twice. */
+  public boolean releaseStock() {
+    if (stockStatus != StockStatus.RESERVED) {
+      return false;
+    }
+    for (OrderItemEntity item : items) {
+      item.getProduct().releaseReservation(item.getQuantity());
+    }
+    this.stockStatus = StockStatus.RELEASED;
+    return true;
+  }
+
+  /** reserved -> sold. Returns false (and does nothing) when there is nothing reserved: safe to call twice. */
+  public boolean commitStock() {
+    if (stockStatus != StockStatus.RESERVED) {
+      return false;
+    }
+    for (OrderItemEntity item : items) {
+      item.getProduct().commitReservation(item.getQuantity());
+    }
+    this.stockStatus = StockStatus.COMMITTED;
+    return true;
+  }
+
+  public boolean isReservationExpired(LocalDateTime now) {
+    return stockStatus == StockStatus.RESERVED && reservationExpiresAt != null && !now.isBefore(reservationExpiresAt);
+  }
+
+  public void recordPayment(String paymentId, String paymentStatus) {
+    this.paymentId = paymentId;
+    this.paymentStatus = paymentStatus;
+  }
+
+  /** A payment was approved after the reservation expired: try to take the stock again. */
+  public void reopenForLatePayment() {
+    if (status != OrderStatus.CANCELLED || stockStatus != StockStatus.RELEASED) {
+      throw new IllegalStateException("Only cancelled orders with released stock can be reopened");
+    }
+    PaymentMethod method = paymentMethod != null ? paymentMethod : PaymentMethod.CARD;
+    this.stockStatus = StockStatus.NONE;
+    try {
+      reserveStock(method);
+    } catch (RuntimeException e) {
+      this.stockStatus = StockStatus.RELEASED;
+      throw e;
+    }
+    this.status = OrderStatus.PENDING;
   }
 
   public void markAsShipped(String shippingAddress, String trackingNumber) {
@@ -103,6 +185,7 @@ public class OrderEntity {
       throw new IllegalStateException("Only pending orders can be cancelled");
     }
     this.status = OrderStatus.CANCELLED;
+    releaseStock();
   }
 
   public void addItem(OrderItemEntity orderItem) {
