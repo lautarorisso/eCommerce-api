@@ -21,6 +21,9 @@ class ECommerceApiIntegrationTest {
   private MockMvc mockMvc;
 
   @Autowired
+  private com.lautarorisso.eCommerce_api.security.JwtService jwtService;
+
+  @Autowired
   private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   @Autowired
@@ -45,7 +48,7 @@ class ECommerceApiIntegrationTest {
         "admin-" + email.substring(11, 19), email, passwordEncoder.encode(password),
         com.lautarorisso.eCommerce_api.enums.Role.ADMIN));
     cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(admin));
-    return login(email, password);
+    return jwtService.createToken(admin.getId(), email, "ADMIN");
   }
 
   private String login(String email, String password) throws Exception {
