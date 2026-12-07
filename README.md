@@ -49,16 +49,6 @@ docker compose up --build
 
 `docker compose` fails with a clear message if a required secret is missing. `.env` is git-ignored and excluded from the Docker image. The app will be available at `http://localhost:8080` and Swagger UI at `http://localhost:8080/swagger-ui.html`.
 
-### Admin user
-
-No admin user is created automatically. Register a user with `POST /api/auth/register` (always a regular `USER`) and promote it directly in the database:
-
-```bash
-docker compose exec postgres psql -U "${DB_USER:-user}" -d ecommerce -c "UPDATE users SET role = 'ADMIN' WHERE email = 'you@example.com';"
-```
-
-Then log in again to get a token with admin permissions.
-
 To stop and remove containers:
 ```bash
 docker compose down
