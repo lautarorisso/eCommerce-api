@@ -3,17 +3,11 @@ package com.lautarorisso.eCommerce_api.config;
 import java.util.List;
 
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.lautarorisso.eCommerce_api.enums.Role;
-import com.lautarorisso.eCommerce_api.model.CartEntity;
 import com.lautarorisso.eCommerce_api.model.CategoryEntity;
-import com.lautarorisso.eCommerce_api.model.UserEntity;
-import com.lautarorisso.eCommerce_api.repository.CartRepository;
 import com.lautarorisso.eCommerce_api.repository.CategoryRepository;
-import com.lautarorisso.eCommerce_api.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,28 +15,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
 
-  private final UserRepository userRepository;
   private final CategoryRepository categoryRepository;
-  private final CartRepository cartRepository;
-  private final PasswordEncoder passwordEncoder;
-
-  private static final String DEMO_ADMIN_EMAIL = "admin@demo.com";
-  private static final String DEMO_ADMIN_PASSWORD = "Admin1234";
 
   @Transactional
   @Override
   public void run(String... args) {
-    seedAdmin();
     seedCategories();
-  }
-
-  private void seedAdmin() {
-    if (userRepository.countIncludingDeleted() == 0) {
-      UserEntity admin = new UserEntity("admin", DEMO_ADMIN_EMAIL,
-          passwordEncoder.encode(DEMO_ADMIN_PASSWORD), Role.ADMIN);
-      userRepository.save(admin);
-      cartRepository.save(new CartEntity(admin));
-    }
   }
 
   private void seedCategories() {

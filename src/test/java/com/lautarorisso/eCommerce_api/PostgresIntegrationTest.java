@@ -49,6 +49,25 @@ class PostgresIntegrationTest {
   @Autowired
   private MockMvc mockMvc;
 
+  @Autowired
+  private com.lautarorisso.eCommerce_api.repository.UserRepository userRepository;
+
+  @Autowired
+  private com.lautarorisso.eCommerce_api.repository.CartRepository cartRepository;
+
+  @Autowired
+  private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
+
+  private String createAdminAndLogin() throws Exception {
+    String email = "test-admin@example.com";
+    String password = java.util.UUID.randomUUID().toString();
+    var admin = userRepository.save(new com.lautarorisso.eCommerce_api.model.UserEntity(
+        "test-admin", email, passwordEncoder.encode(password),
+        com.lautarorisso.eCommerce_api.enums.Role.ADMIN));
+    cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(admin));
+    return login(email, password);
+  }
+
   private String body(org.springframework.test.web.servlet.ResultActions actions) throws Exception {
     return actions.andReturn().getResponse().getContentAsString();
   }
@@ -73,7 +92,7 @@ class PostgresIntegrationTest {
 
   private synchronized String adminToken() throws Exception {
     if (adminToken == null) {
-      adminToken = login("admin@demo.com", "Admin1234");
+      adminToken = createAdminAndLogin();
     }
     return adminToken;
   }

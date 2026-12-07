@@ -49,23 +49,21 @@ docker compose up --build
 
 `docker compose` fails with a clear message if a required secret is missing. `.env` is git-ignored and excluded from the Docker image. The app will be available at `http://localhost:8080` and Swagger UI at `http://localhost:8080/swagger-ui.html`.
 
-### Demo admin user
+### Admin user
 
-When the database is empty, `DataSeeder` creates a demo administrator so you can try the protected endpoints right away:
+No admin user is created automatically. Register a user with `POST /api/auth/register` (always a regular `USER`) and promote it directly in the database:
 
-| Email | Password |
-|-------|----------|
-| `admin@demo.com` | `Admin1234` |
+```bash
+docker compose exec postgres psql -U "${DB_USER:-user}" -d ecommerce -c "UPDATE users SET role = 'ADMIN' WHERE email = 'you@example.com';"
+```
 
-Log in with `POST /api/auth/login` and use the returned token in the `Authorization: Bearer <token>` header (or the Authorize button in Swagger UI).
-
-> These credentials are public and only meant for demos. Remove or change this user before using the API anywhere real.
+Then log in again to get a token with admin permissions.
 
 To stop and remove containers:
 ```bash
 docker compose down
 ```
-Add `-v` to also remove the database volume (the demo admin is created again on the next start):
+Add `-v` to also remove the database volume (all data is lost):
 ```bash
 docker compose down -v
 ```
@@ -89,7 +87,7 @@ Configuration comes from `.env` (see `.env.example`). **Secrets are required and
 
 The schema is managed with Flyway (`src/main/resources/db/migration`); Hibernate only validates it (`ddl-auto=validate`). Databases created by earlier versions are baselined at version 1 automatically and then receive the newer migrations. `PostgresIntegrationTest` runs the migrations against a real PostgreSQL with Testcontainers and is skipped when Docker is not available.
 
-On startup, `DataSeeder` creates the demo admin user (only when there are no users) and 8 default categories (only when there are none).
+On startup, `DataSeeder` creates 8 default categories (only when there are none).
 
 ## Authentication Flow
 
