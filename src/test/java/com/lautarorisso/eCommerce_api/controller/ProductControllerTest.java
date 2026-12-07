@@ -38,7 +38,7 @@ class ProductControllerTest {
   @MockitoBean
   private CustomUserDetailsService userDetailsService;
 
-  private final ProductDto mouse = new ProductDto(1L, "Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100, 1L,
+  private final ProductDto mouse = new ProductDto(1L, "Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100, 0, 0, 1L,
       "Electronics");
 
   @Test

@@ -35,6 +35,10 @@ public record OrderDto(
     @Schema(description = "Until when the stock stays reserved while the order is unpaid", example = "2026-12-07T15:15:00")
     LocalDateTime reservationExpiresAt,
 
+    @Schema(description = "Seconds left before the reservation expires (0 when expired, null when nothing is reserved). "
+        + "Independent of time zones", example = "840")
+    Long reservationSecondsLeft,
+
     @Schema(description = "Last payment status reported by the payment provider", example = "approved")
     String paymentStatus) {
 }
