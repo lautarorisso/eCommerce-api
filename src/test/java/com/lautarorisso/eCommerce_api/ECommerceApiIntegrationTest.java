@@ -165,4 +165,33 @@ class ECommerceApiIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("UP"));
   }
+
+  @Test
+  @DisplayName("Demo login - returns a customer token by default and an admin token on request, no credentials needed")
+  void demoLogin_returnsTokens() throws Exception {
+    mockMvc.perform(post("/api/auth/demo-login"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.token").isNotEmpty())
+        .andExpect(jsonPath("$.role").value("USER"));
+
+    String adminJson = mockMvc.perform(post("/api/auth/demo-login")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"role\":\"ADMIN\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.role").value("ADMIN"))
+        .andReturn().getResponse().getContentAsString();
+    String adminToken = adminJson.split("\"token\":\"")[1].split("\"")[0];
+
+    mockMvc.perform(get("/api/products").param("size", "50"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.totalElements").value(30));
+
+    mockMvc.perform(get("/api/users").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isOk());
+    mockMvc.perform(post("/api/users")
+            .header("Authorization", "Bearer " + adminToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"username\":\"evil\",\"email\":\"evil@example.com\",\"password\":\"password123\",\"role\":\"ADMIN\"}"))
+        .andExpect(status().isForbidden());
+  }
 }

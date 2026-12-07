@@ -19,6 +19,7 @@ public class RateLimitInterceptor extends OncePerRequestFilter {
 
   private static final Pattern PRODUCT_RESTOCK = Pattern.compile("^/api/products/[^/]+/restock$");
 
+  private static final int DEMO_LOGIN_MAX_ATTEMPTS = 30;
   private static final int LOGIN_MAX_ATTEMPTS = 5;
   private static final int REGISTER_MAX_ATTEMPTS = 5;
   private static final int ORDER_MAX_ATTEMPTS = 10;
@@ -68,6 +69,10 @@ public class RateLimitInterceptor extends OncePerRequestFilter {
       if ("/api/auth/login".equals(uri)) {
         return new LimitRule("login", LOGIN_MAX_ATTEMPTS, WINDOW_MS,
             "Too many login attempts. Please try again later.");
+      }
+      if ("/api/auth/demo-login".equals(uri)) {
+        return new LimitRule("demo-login", DEMO_LOGIN_MAX_ATTEMPTS, WINDOW_MS,
+            "Too many demo logins. Please try again later.");
       }
       if ("/api/auth/register".equals(uri)) {
         return new LimitRule("register", REGISTER_MAX_ATTEMPTS, WINDOW_MS,
