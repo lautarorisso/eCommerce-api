@@ -33,10 +33,10 @@ class ECommerceApiIntegrationTest {
   private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
   private String createAdminAndLogin() throws Exception {
-    String email = "test-admin@example.com";
+    String email = "test-admin-" + java.util.UUID.randomUUID() + "@example.com";
     String password = java.util.UUID.randomUUID().toString();
     var admin = userRepository.save(new com.lautarorisso.eCommerce_api.model.UserEntity(
-        "test-admin", email, passwordEncoder.encode(password),
+        "admin-" + email.substring(11, 19), email, passwordEncoder.encode(password),
         com.lautarorisso.eCommerce_api.enums.Role.ADMIN));
     cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(admin));
     return login(email, password);
