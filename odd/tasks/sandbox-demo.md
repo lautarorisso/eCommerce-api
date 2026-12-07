@@ -37,9 +37,9 @@ T2 — S1, S2 — demo-login + usuarios demo — IN PROGRESS (rama feat/demo-log
 T3 — S3 — catálogo de 30 productos — IN PROGRESS (misma rama). Decisión: las variantes (talle/color/switch) son productos separados; un modelo de variantes real queda como mejora futura.
 T4 — S4, S4b — estados de stock disponible/reservado/descontado con vencimiento — IN PROGRESS (rama feat/stock-reservation-payments): products.stock = disponible + reserved_stock + sold_stock; orders.stock_status (NONE/RESERVED/COMMITTED/RELEASED) hace idempotentes release/commit; TTL 15 min tarjeta/billetera y 24 h transferencia; tarea cada minuto; migración V3 con backfill.
 T5 — S5, S6 — Mercado Pago sandbox + webhook + docs de tarjetas — IN PROGRESS (misma rama): POST /api/orders/{id}/payment y POST /api/payments/webhook (lee el pago de MP, lock de fila, firma opcional, pago tardío => re-reserva o reembolso). Falta probar con un MP_ACCESS_TOKEN real (lo carga el usuario).
-T6 — S7 — endpoints/métricas de admin — TODO
+T6 — S7 — métricas de admin — IN PROGRESS (rama feat/admin-metrics-reset): GET /api/admin/metrics; crear producto y ship/deliver ya existían y el admin demo los puede usar.
 T7 — S8 — ejemplos OpenAPI/Scalar — TODO
-T8 — S9 — reset cada 6 horas — TODO
+T8 — S9 — reset cada 6 horas — IN PROGRESS (misma rama): DemoResetService + DemoResetTask (cron demo.reset-cron). Conserva los ids del catálogo.
 T9 — S11 — frontend Astro — TODO
 T10 — S12 — colección Postman automática — TODO
 

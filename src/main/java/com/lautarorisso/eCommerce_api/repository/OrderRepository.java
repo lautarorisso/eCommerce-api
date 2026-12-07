@@ -20,6 +20,9 @@ import com.lautarorisso.eCommerce_api.model.OrderEntity;
 public interface OrderRepository extends JpaRepository<OrderEntity, Long>, JpaSpecificationExecutor<OrderEntity> {
   boolean existsByUserId(Long userId);
 
+  @Query("select o.status, count(o), coalesce(sum(o.totalPrice), 0) from OrderEntity o group by o.status")
+  List<Object[]> summarizeByStatus();
+
   List<OrderEntity> findByStatusAndStockStatusAndReservationExpiresAtBefore(
       OrderStatus status, StockStatus stockStatus, LocalDateTime threshold);
 
