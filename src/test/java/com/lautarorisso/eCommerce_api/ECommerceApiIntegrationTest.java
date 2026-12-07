@@ -333,13 +333,18 @@ class ECommerceApiIntegrationTest {
     mockMvc.perform(get("/scalar/index.html")).andExpect(status().isOk())
         .andExpect(content().string(org.hamcrest.Matchers.containsString("demo-login")));
 
-    mockMvc.perform(get("/v3/api-docs"))
+    String apiDocs = mockMvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.components.schemas.Problem").exists())
         .andExpect(jsonPath("$.paths['/api/products/{productId}'].get.responses['404'].content['application/problem+json'].example.status").value(404))
         .andExpect(jsonPath("$.paths['/api/orders'].post.responses['401'].content['application/problem+json'].example.status").value(401))
         .andExpect(jsonPath("$.paths['/api/auth/demo-login']").exists())
         .andExpect(jsonPath("$.paths['/api/payments/webhook']").exists())
-        .andExpect(jsonPath("$.paths['/api/admin/metrics']").exists());
+        .andExpect(jsonPath("$.paths['/api/admin/metrics']").exists())
+        .andReturn().getResponse().getContentAsString();
+
+    // CI turns this document into the public Postman collection (scripts/generate-postman.mjs).
+    java.nio.file.Files.createDirectories(java.nio.file.Path.of("target"));
+    java.nio.file.Files.writeString(java.nio.file.Path.of("target", "openapi.json"), apiDocs);
   }
 }

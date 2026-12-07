@@ -6,9 +6,14 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +25,29 @@ jobs:
 
       - name: Run tests
         run: ./mvnw test
+
+      - name: Generate Postman collection
+        run: node scripts/generate-postman.mjs target/openapi.json build/postman/ecommerce-api.postman_collection.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: postman-collection
+          path: build/postman/ecommerce-api.postman_collection.json
+
+      - name: Publish Postman collection (postman branch)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p "$RUNNER_TEMP/postman"
+          cp build/postman/ecommerce-api.postman_collection.json "$RUNNER_TEMP/postman/"
+          git checkout --orphan postman-publish
+          git rm -rf --quiet .
+          cp "$RUNNER_TEMP/postman/ecommerce-api.postman_collection.json" .
+          printf '# Postman collection\n\nGenerated automatically from the OpenAPI document of `main` (commit %s). Import the raw JSON file in Postman.\n' "$GITHUB_SHA" > README.md
+          git add .
+          git commit -m "Postman collection for $GITHUB_SHA"
+          git push --force origin HEAD:postman
 
   docker:
     runs-on: ubuntu-latest

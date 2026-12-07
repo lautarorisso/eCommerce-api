@@ -87,6 +87,16 @@ With `DEMO_MODE=true` the API runs as a public sandbox:
 - The **demo admin** can create products (`POST /api/products`), restock them, ship and deliver orders (`PATCH /api/orders/{id}/ship`, `/deliver`) and read sales metrics (`GET /api/admin/metrics`: revenue, orders per status, best sellers, stock available / reserved / sold). It cannot create, edit or delete users.
 - **Every 6 hours** (`demo.reset-cron`, default `0 0 */6 * * *`) the sandbox is reset: all orders and carts are cleared, every user except the two demo accounts is removed, products created by visitors are deleted and the 30 catalog products get their initial stock back (product ids stay the same).
 
+## Postman collection
+
+A collection with every endpoint (request bodies and saved responses taken from the OpenAPI examples) is generated automatically on every push to `main` and published on the `postman` branch. In Postman use **Import -> Link** with:
+
+```
+https://raw.githubusercontent.com/lautarorisso/eCommerce-api/postman/ecommerce-api.postman_collection.json
+```
+
+Run **Start here -> Demo login as customer** (or admin) first: it stores `{{token}}`, `{{userId}}` and `{{cartId}}` for the rest of the requests. Set `{{baseUrl}}` to your server (default `http://localhost:8080`). Pull requests also build it and attach it as the `postman-collection` artifact of the CI run. To generate it locally: run the tests (`./mvnw test`, which exports `target/openapi.json`) and then `node scripts/generate-postman.mjs target/openapi.json postman.json`.
+
 ## Stock and payments (Mercado Pago sandbox)
 
 ### Stock states

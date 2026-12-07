@@ -41,7 +41,7 @@ T6 — S7 — métricas de admin — IN PROGRESS (rama feat/admin-metrics-reset)
 T7 — S8 — ejemplos OpenAPI/Scalar — IN PROGRESS (rama feat/scalar-docs): Scalar servido en /scalar con botones de demo-login; ejemplos de errores problem+json en cada endpoint (OpenApiCustomizer) y ejemplos @Schema en DTOs. Pendiente por verificar a mano en un navegador: carga del CDN de Scalar y precarga del token.
 T8 — S9 — reset cada 6 horas — IN PROGRESS (misma rama): DemoResetService + DemoResetTask (cron demo.reset-cron). Conserva los ids del catálogo.
 T9 — S11 — frontend Astro — TODO
-T10 — S12 — colección Postman automática — TODO
+T10 — S12 — colección Postman automática — IN PROGRESS (rama feat/postman-collection): scripts/generate-postman.mjs (sin dependencias) convierte el OpenAPI exportado por el test a colección v2.1; el CI la sube como artifact y, en push a main, la publica en la rama `postman`. Pendiente: verificar la importación en Postman con el OpenAPI real.
 
 ### Log
 
