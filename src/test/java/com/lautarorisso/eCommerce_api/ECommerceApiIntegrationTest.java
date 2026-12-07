@@ -138,4 +138,31 @@ class ECommerceApiIntegrationTest {
             .header("Authorization", "Bearer " + token))
         .andExpect(status().isForbidden());
   }
+
+  @Test
+  @DisplayName("Errors follow RFC 7807 (application/problem+json), including security errors")
+  void errors_useProblemJson() throws Exception {
+    mockMvc.perform(get("/api/orders"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.status").value(401))
+        .andExpect(jsonPath("$.title").value("Unauthorized"))
+        .andExpect(jsonPath("$.instance").value("/api/orders"));
+
+    mockMvc.perform(post("/api/auth/register")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+        .andExpect(jsonPath("$.detail").value("Validation failed"))
+        .andExpect(jsonPath("$.errors").isArray());
+  }
+
+  @Test
+  @DisplayName("/health is public and reports UP")
+  void health_isPublic() throws Exception {
+    mockMvc.perform(get("/health"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UP"));
+  }
 }
