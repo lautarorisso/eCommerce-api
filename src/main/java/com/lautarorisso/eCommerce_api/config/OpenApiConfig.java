@@ -76,7 +76,7 @@ public class OpenApiConfig {
         }
         operation.getResponses().forEach((code, response) -> {
           int status = parse(code);
-          if (status >= 400 && (response.getContent() == null || response.getContent().isEmpty())) {
+          if (status >= 400) {
             response.setContent(new Content().addMediaType(PROBLEM_JSON, new MediaType()
                 .schema(new Schema<>().$ref("#/components/schemas/Problem"))
                 .example(example(status, path))));
