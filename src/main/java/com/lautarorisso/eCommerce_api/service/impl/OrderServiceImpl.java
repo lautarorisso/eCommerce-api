@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
+import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
 import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
 import com.lautarorisso.eCommerce_api.exceptions.InvalidOperationException;
 import com.lautarorisso.eCommerce_api.exceptions.ResourceNotFoundException;
@@ -41,9 +42,12 @@ public class OrderServiceImpl implements OrderService {
   private final OrderMapper orderMapper;
   private final SecurityUtils securityUtils;
 
+  @org.springframework.beans.factory.annotation.Value("${payments.manual-enabled:false}")
+  private boolean manualPayEnabled;
+
   @Transactional
   @Override
-  public OrderDto createOrder(Long cartId) {
+  public OrderDto createOrder(Long cartId, PaymentMethod paymentMethod) {
     CartEntity cart = cartRepository.findById(cartId).orElseThrow(() -> new ResourceNotFoundException("Cart", cartId));
     assertAccessOrNotFound(cart.getUser().getId(), "Cart", cartId);
     if (!cart.isActive()) {
@@ -64,16 +68,12 @@ public class OrderServiceImpl implements OrderService {
       if (product.getStock() < cartItem.getQuantity()) {
         throw new InsufficientResourcesException(product.getName());
       }
-      try {
-        product.decreaseStock(cartItem.getQuantity());
-      } catch (IllegalArgumentException e) {
-        throw new InsufficientResourcesException(product.getName());
-      }
       OrderItemEntity orderItem = new OrderItemEntity(order, cartItem.getProduct(), cartItem.getQuantity(),
           cartItem.getUnitPrice());
       order.addItem(orderItem);
       orderedProducts.add(product);
     }
+    order.reserveStock(paymentMethod != null ? paymentMethod : PaymentMethod.CARD);
     cart.clear();
     orderRepository.save(order);
     productRepository.saveAll(orderedProducts);
@@ -111,22 +111,10 @@ public class OrderServiceImpl implements OrderService {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
+    // cancel() moves the reservation back to available stock (once: it is a no-op if already released)
     order.cancel();
-    // Restore stock since it was decremented at order creation
-    List<OrderItemEntity> items = order.getItems();
-    if (items != null && !items.isEmpty()) {
-      List<ProductEntity> productsToRestore = new ArrayList<>();
-      for (OrderItemEntity item : items) {
-        ProductEntity product = item.getProduct();
-        try {
-          product.increaseStock(item.getQuantity());
-        } catch (IllegalArgumentException e) {
-          // Ignore if product no longer exists
-        }
-        productsToRestore.add(product);
-      }
-      productRepository.saveAll(productsToRestore);
-    }
+    List<ProductEntity> products = order.getItems().stream().map(OrderItemEntity::getProduct).distinct().toList();
+    productRepository.saveAll(products);
     orderRepository.save(order);
   }
 
@@ -136,7 +124,10 @@ public class OrderServiceImpl implements OrderService {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
-    // Stock was already decremented at order creation; no need to decrement again
+    if (!manualPayEnabled) {
+      throw new InvalidOperationException(
+          "Manual payment is disabled. Use POST /api/orders/{orderId}/payment to pay with Mercado Pago");
+    }
     order.markAsPaid();
     orderRepository.save(order);
   }

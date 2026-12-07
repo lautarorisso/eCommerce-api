@@ -53,6 +53,11 @@ class OrderServiceTest {
   @InjectMocks
   private OrderServiceImpl orderService;
 
+  @org.junit.jupiter.api.BeforeEach
+  void enableManualPayment() {
+    org.springframework.test.util.ReflectionTestUtils.setField(orderService, "manualPayEnabled", true);
+  }
+
   private UserEntity user;
   private ProductEntity product;
   private OrderDto orderDto;
@@ -65,7 +70,7 @@ class OrderServiceTest {
 
     product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100);
 
-    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L);
+    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null);
   }
 
   @Test
@@ -290,9 +295,11 @@ class OrderServiceTest {
   @Test
   @DisplayName("cancelOrder - should restore stock when canceling a pending order")
   void cancelOrder_whenPending_restoresStock() {
-    var product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 8);
+    var product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 10);
     var order = new OrderEntity(user);
     order.addItem(new com.lautarorisso.eCommerce_api.model.OrderItemEntity(order, product, 2, BigDecimal.valueOf(29.99)));
+    order.reserveStock(com.lautarorisso.eCommerce_api.enums.PaymentMethod.CARD);
+    assertEquals(8, product.getStock());
 
     when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
     doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
@@ -303,6 +310,7 @@ class OrderServiceTest {
 
     assertEquals(OrderStatus.CANCELLED, order.getStatus());
     assertEquals(10, product.getStock());
+    assertEquals(0, product.getReservedStock());
   }
 
   @Test

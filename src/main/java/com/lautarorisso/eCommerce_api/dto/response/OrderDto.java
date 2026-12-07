@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
+import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -26,5 +27,14 @@ public record OrderDto(
     LocalDateTime createdAt,
 
     @Schema(description = "User ID who placed the order", example = "1")
-    Long userId) {
+    Long userId,
+
+    @Schema(description = "How the customer pays; decides the reservation window", example = "CARD")
+    PaymentMethod paymentMethod,
+
+    @Schema(description = "Until when the stock stays reserved while the order is unpaid")
+    LocalDateTime reservationExpiresAt,
+
+    @Schema(description = "Last payment status reported by the payment provider", example = "approved")
+    String paymentStatus) {
 }

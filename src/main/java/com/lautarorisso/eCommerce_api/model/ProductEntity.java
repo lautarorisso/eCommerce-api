@@ -37,8 +37,15 @@ public class ProductEntity {
   private String description;
   @Column(nullable = false, precision = 12, scale = 2)
   private BigDecimal unitPrice;
+  /** Available stock: can be sold right now. */
   @Column(nullable = false)
   private Integer stock;
+  /** Set aside by pending orders (not paid yet). */
+  @Column(nullable = false)
+  private Integer reservedStock = 0;
+  /** Deducted for good (payment confirmed). */
+  @Column(nullable = false)
+  private Integer soldStock = 0;
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "category_id")
   private CategoryEntity category;
@@ -121,6 +128,42 @@ public class ProductEntity {
       throw new IllegalArgumentException("Quantity must be positive");
     }
     this.stock += quantity;
+  }
+
+  /** available -> reserved. */
+  public void reserve(int quantity) {
+    if (quantity <= 0) {
+      throw new IllegalArgumentException("Quantity must be positive");
+    }
+    if (this.stock < quantity) {
+      throw new InsufficientResourcesException("Not enough stock for product: " + this.name);
+    }
+    this.stock -= quantity;
+    this.reservedStock += quantity;
+  }
+
+  /** reserved -> available (cancellation, expiration, failed payment). */
+  public void releaseReservation(int quantity) {
+    if (quantity <= 0) {
+      throw new IllegalArgumentException("Quantity must be positive");
+    }
+    if (this.reservedStock < quantity) {
+      throw new IllegalStateException("Reserved stock is lower than the quantity to release for product: " + this.name);
+    }
+    this.reservedStock -= quantity;
+    this.stock += quantity;
+  }
+
+  /** reserved -> sold (payment confirmed). */
+  public void commitReservation(int quantity) {
+    if (quantity <= 0) {
+      throw new IllegalArgumentException("Quantity must be positive");
+    }
+    if (this.reservedStock < quantity) {
+      throw new IllegalStateException("Reserved stock is lower than the quantity to commit for product: " + this.name);
+    }
+    this.reservedStock -= quantity;
+    this.soldStock += quantity;
   }
 
   public void softDelete() {

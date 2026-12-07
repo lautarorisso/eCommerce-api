@@ -19,3 +19,6 @@ logging.level.org.hibernate.SQL: DEBUG
 
 demo:
   enabled: true
+
+payments:
+  manual-enabled: true

@@ -20,6 +20,9 @@ class ECommerceApiIntegrationTest {
   @Autowired
   private MockMvc mockMvc;
 
+  @org.springframework.test.context.bean.override.mockito.MockitoBean
+  private com.lautarorisso.eCommerce_api.payment.PaymentGateway paymentGateway;
+
   @Autowired
   private com.lautarorisso.eCommerce_api.repository.UserRepository userRepository;
 
@@ -30,10 +33,10 @@ class ECommerceApiIntegrationTest {
   private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
 
   private String createAdminAndLogin() throws Exception {
-    String email = "test-admin@example.com";
+    String email = "test-admin-" + java.util.UUID.randomUUID() + "@example.com";
     String password = java.util.UUID.randomUUID().toString();
     var admin = userRepository.save(new com.lautarorisso.eCommerce_api.model.UserEntity(
-        "test-admin", email, passwordEncoder.encode(password),
+        "admin-" + email.substring(11, 19), email, passwordEncoder.encode(password),
         com.lautarorisso.eCommerce_api.enums.Role.ADMIN));
     cartRepository.save(new com.lautarorisso.eCommerce_api.model.CartEntity(admin));
     return login(email, password);
@@ -193,5 +196,68 @@ class ECommerceApiIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"username\":\"evil\",\"email\":\"evil@example.com\",\"password\":\"password123\",\"role\":\"ADMIN\"}"))
         .andExpect(status().isForbidden());
+  }
+
+  private long createProduct(String adminToken, String name, int stock) throws Exception {
+    String json = mockMvc.perform(post("/api/products")
+            .header("Authorization", "Bearer " + adminToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{ \"name\": \"%s\", \"description\": \"d\", \"unitPrice\": 10.00, \"stock\": %d, \"categoryId\": 1 }"
+                .formatted(name, stock)))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    return extractJsonLong(json, "id");
+  }
+
+  private long orderTwoOf(String userToken, long userId, long productId) throws Exception {
+    String cart = mockMvc.perform(get("/api/carts/user/" + userId).header("Authorization", "Bearer " + userToken))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    long cartId = extractJsonLong(cart, "id");
+    mockMvc.perform(post("/api/carts/" + cartId + "/items").header("Authorization", "Bearer " + userToken)
+            .param("productId", String.valueOf(productId)).param("quantity", "2"))
+        .andExpect(status().isCreated());
+    String order = mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + userToken)
+            .param("cartId", String.valueOf(cartId)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.reservationExpiresAt").isNotEmpty())
+        .andReturn().getResponse().getContentAsString();
+    return extractJsonLong(order, "id");
+  }
+
+  @Test
+  @DisplayName("Stock states + webhook: reserve on order, sell once on approved (even if repeated), release on rejected")
+  void stockReservation_andWebhook_endToEnd() throws Exception {
+    String adminToken = createAdminAndLogin();
+    long productId = createProduct(adminToken, "ReservedMouse", 5);
+    String userToken = registerAndLogin("payer", "payer@example.com", "password123");
+    long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
+        .andReturn().getResponse().getContentAsString(), "id");
+
+    long orderId = orderTwoOf(userToken, userId, productId);
+    mockMvc.perform(get("/api/products/" + productId)).andExpect(jsonPath("$.stock").value(3));
+
+    org.mockito.Mockito.when(paymentGateway.getPayment("900")).thenReturn(
+        new com.lautarorisso.eCommerce_api.payment.PaymentGateway.GatewayPayment(
+            "900", "approved", String.valueOf(orderId), new java.math.BigDecimal("20.00")));
+    for (int i = 0; i < 2; i++) {
+      mockMvc.perform(post("/api/payments/webhook").param("type", "payment").param("data.id", "900"))
+          .andExpect(status().isOk());
+    }
+    mockMvc.perform(get("/api/orders/" + orderId).header("Authorization", "Bearer " + userToken))
+        .andExpect(jsonPath("$.status").value("PAID"))
+        .andExpect(jsonPath("$.paymentStatus").value("approved"));
+    mockMvc.perform(get("/api/products/" + productId)).andExpect(jsonPath("$.stock").value(3));
+
+    long secondOrder = orderTwoOf(userToken, userId, productId);
+    mockMvc.perform(get("/api/products/" + productId)).andExpect(jsonPath("$.stock").value(1));
+    org.mockito.Mockito.when(paymentGateway.getPayment("901")).thenReturn(
+        new com.lautarorisso.eCommerce_api.payment.PaymentGateway.GatewayPayment(
+            "901", "rejected", String.valueOf(secondOrder), new java.math.BigDecimal("20.00")));
+    for (int i = 0; i < 2; i++) {
+      mockMvc.perform(post("/api/payments/webhook").param("type", "payment").param("data.id", "901"))
+          .andExpect(status().isOk());
+    }
+    mockMvc.perform(get("/api/orders/" + secondOrder).header("Authorization", "Bearer " + userToken))
+        .andExpect(jsonPath("$.status").value("CANCELLED"));
+    mockMvc.perform(get("/api/products/" + productId)).andExpect(jsonPath("$.stock").value(3));
   }
 }
