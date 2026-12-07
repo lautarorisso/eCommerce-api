@@ -35,8 +35,8 @@ S12 — Colección Postman pública y automática: generada desde el OpenAPI (en
 T1 — S10 — RFC 7807 global (incl. 401/403/429 de filtros), /health en la raíz — IN PROGRESS (rama feat/problem-details-health)
 T2 — S1, S2 — demo-login + usuarios demo — IN PROGRESS (rama feat/demo-login-catalog). Ruta real: POST /api/auth/demo-login (prefijo /api como el resto). Se activa con DEMO_MODE=true (default false en la app, true en .env.example/compose). Cuentas demo sin contraseña conocida (aleatoria): solo se entra por demo-login. Admin demo bloqueado en /api/users (mutaciones) por DemoRestrictionFilter.
 T3 — S3 — catálogo de 30 productos — IN PROGRESS (misma rama). Decisión: las variantes (talle/color/switch) son productos separados; un modelo de variantes real queda como mejora futura.
-T4 — S4, S4b — estados de stock disponible/reservado/descontado con vencimiento — TODO
-T5 — S5, S6 — Mercado Pago sandbox + webhook + docs de tarjetas — TODO
+T4 — S4, S4b — estados de stock disponible/reservado/descontado con vencimiento — IN PROGRESS (rama feat/stock-reservation-payments): products.stock = disponible + reserved_stock + sold_stock; orders.stock_status (NONE/RESERVED/COMMITTED/RELEASED) hace idempotentes release/commit; TTL 15 min tarjeta/billetera y 24 h transferencia; tarea cada minuto; migración V3 con backfill.
+T5 — S5, S6 — Mercado Pago sandbox + webhook + docs de tarjetas — IN PROGRESS (misma rama): POST /api/orders/{id}/payment y POST /api/payments/webhook (lee el pago de MP, lock de fila, firma opcional, pago tardío => re-reserva o reembolso). Falta probar con un MP_ACCESS_TOKEN real (lo carga el usuario).
 T6 — S7 — endpoints/métricas de admin — TODO
 T7 — S8 — ejemplos OpenAPI/Scalar — TODO
 T8 — S9 — reset cada 6 horas — TODO

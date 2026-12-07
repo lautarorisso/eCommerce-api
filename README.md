@@ -72,6 +72,53 @@ Configuration comes from `.env` (see `.env.example`). **Secrets are required and
 | `JWT_EXPIRATION_HOURS` | No | `24` | Token lifetime in hours |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000,http://localhost:5173` | Comma-separated list of origins allowed by CORS |
 | `SHOW_SQL` | No | `false` | Log SQL statements |
+| `DEMO_MODE` | No | `false` (`true` in `.env.example`) | Enables `POST /api/auth/demo-login`, the demo users and the 30-product catalog |
+| `MP_ACCESS_TOKEN` | For payments | - | Mercado Pago **test** access token (`TEST-...`). Without it `POST /api/orders/{id}/payment` answers 503 |
+| `MP_WEBHOOK_SECRET` | No | - | Secret of the Mercado Pago webhook; when set, notifications must carry a valid `x-signature` |
+| `MP_CURRENCY` | No | `ARS` | Currency of the checkout (must match your test account country) |
+| `APP_BASE_URL` | No | `http://localhost:8080` | Public URL of the API, used for the webhook and return URLs. Mercado Pago can only call a public URL (use a tunnel such as ngrok in local) |
+| `PAYMENTS_MANUAL` | No | `false` | Enables `PATCH /api/orders/{id}/pay`, which marks an order as paid without charging (development only) |
+
+## Stock and payments (Mercado Pago sandbox)
+
+### Stock states
+
+Every product tracks three quantities that always add up to the physical stock:
+
+| State | Meaning |
+|-------|---------|
+| `stock` (available) | Can be sold right now |
+| `reservedStock` | Set aside by an order that is not paid yet |
+| `soldStock` | Deducted for good: the payment was confirmed |
+
+Creating an order moves the quantities from *available* to *reserved* (all or nothing) and starts a countdown: **15 minutes** for `paymentMethod=CARD` (card or wallet, default) and **24 hours** for `paymentMethod=TRANSFER`. When the payment is approved they become *sold*; if the order is cancelled, the payment is rejected or the countdown ends (a task runs every minute) they go back to *available*. Each order keeps a one-way `stockStatus` (`RESERVED` -> `COMMITTED` or `RELEASED`), so repeated webhooks, a cancel after an expiration or a rejection after a cancel never release or deduct twice. Just before charging, `POST /api/orders/{orderId}/payment` checks again that the reservation is alive and still covers every item.
+
+If a payment is approved after its reservation expired, the API tries to reserve the stock again; if someone else already took it, the payment is refunded automatically.
+
+### Paying an order
+
+1. Put your Mercado Pago **test** access token in `.env` (`MP_ACCESS_TOKEN=TEST-...`, from a test seller account) and, to receive the webhook, expose the API with a public URL (`APP_BASE_URL=https://your-tunnel.example`) and configure it as the notification URL of your application.
+2. `POST /api/orders?cartId=...&paymentMethod=CARD` creates the order and reserves the stock.
+3. `POST /api/orders/{orderId}/payment` returns `sandboxCheckoutUrl`. Open it and pay with a test card.
+4. Mercado Pago calls `POST /api/payments/webhook`. The API reads the payment back from Mercado Pago and updates the order and the stock. Check it with `GET /api/orders/{orderId}` (`status`, `paymentStatus`) and `GET /api/products/{id}` (`stock`).
+
+### Test cards (Argentina)
+
+Use a test buyer (or the e-mail `test@testuser.com`) and any of these cards; the **cardholder name** decides the result:
+
+| Card | Number | Security code | Expiry |
+|------|--------|---------------|--------|
+| Mastercard | `5031 7557 3453 0604` | `123` | `11/30` |
+| Visa | `4509 9535 6623 3704` | `123` | `11/30` |
+| American Express | `3711 803032 57522` | `1234` | `11/30` |
+
+| Result | Cardholder name | Document |
+|--------|-----------------|----------|
+| Approved: order becomes `PAID`, reserved stock becomes sold | `APRO` | DNI `12345678` |
+| Rejected: order is `CANCELLED`, stock goes back to available | `OTHE` | DNI `12345678` |
+| Pending: order stays `PENDING`, reservation kept until it expires | `CONT` | - |
+
+Other test cards and results are listed in the [Mercado Pago documentation](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/test-cards). Other countries use different card numbers.
 
 ### Database migrations
 
