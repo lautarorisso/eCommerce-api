@@ -18,8 +18,14 @@ public record ProductDto(
     @Schema(description = "Unit price", example = "29.99")
     BigDecimal unitPrice,
 
-    @Schema(description = "Available stock", example = "100")
+    @Schema(description = "Available stock: can be sold right now", example = "100")
     Integer stock,
+
+    @Schema(description = "Stock set aside by unpaid orders", example = "2")
+    Integer reservedStock,
+
+    @Schema(description = "Stock already sold (payment confirmed)", example = "8")
+    Integer soldStock,
 
     @Schema(description = "Category ID", example = "1")
     Long categoryId,

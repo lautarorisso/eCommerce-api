@@ -25,3 +25,8 @@ Dockerfile
 # Otros
 *.log
 README.md
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.astro/

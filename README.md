@@ -47,7 +47,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-`docker compose` fails with a clear message if a required secret is missing. `.env` is git-ignored and excluded from the Docker image. The app will be available at `http://localhost:8080` and Scalar API reference at `http://localhost:8080/scalar` (with "Login as customer / admin" buttons when demo mode is on; Swagger UI is still at `/swagger-ui.html`).
+`docker compose` fails with a clear message if a required secret is missing. `.env` is git-ignored and excluded from the Docker image. The storefront (Mostrador) will be available at `http://localhost:8080`, Scalar API reference at `http://localhost:8080/scalar` (with "Login as customer / admin" buttons when demo mode is on; Swagger UI is still at `/swagger-ui.html`).
 
 To stop and remove containers:
 ```bash
@@ -78,6 +78,19 @@ Configuration comes from `.env` (see `.env.example`). **Secrets are required and
 | `MP_CURRENCY` | No | `ARS` | Currency of the checkout (must match your test account country) |
 | `APP_BASE_URL` | No | `http://localhost:8080` | Public URL of the API, used for the webhook and return URLs. Mercado Pago can only call a public URL (use a tunnel such as ngrok in local) |
 | `PAYMENTS_MANUAL` | No | `false` | Enables `PATCH /api/orders/{id}/pay`, which marks an order as paid without charging (development only) |
+
+## Storefront
+
+`frontend/` holds **Mostrador**, a small Astro storefront (plain HTML, CSS and JavaScript, no UI framework) that walks through the whole API: browse and filter the catalog, add to the cart (it logs in as the demo customer on the first add), confirm an order to reserve the stock, pay it with Mercado Pago and watch each product's bar move between available, reserved and sold. Switching to the demo admin shows the sales metrics, the orders to ship and a form to publish products. A strip at the bottom lists every request the page makes to the API.
+
+The Docker image builds it and the API serves it at `/`. To work on it with hot reload:
+
+```bash
+docker compose up        # API on :8080
+cd frontend
+npm install
+npm run dev              # http://localhost:4321, proxies /api to :8080
+```
 
 ## Demo sandbox
 

@@ -56,7 +56,7 @@ class ProductServiceTest {
   private ArgumentCaptor<ProductEntity> productCaptor;
 
   private final ProductEntity product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100);
-  private final ProductDto productDto = new ProductDto(1L, "Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100, 1L,
+  private final ProductDto productDto = new ProductDto(1L, "Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100, 0, 0, 1L,
       "Electronics");
 
   @Test
