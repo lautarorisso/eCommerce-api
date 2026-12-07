@@ -11,6 +11,8 @@ import com.lautarorisso.eCommerce_api.model.CategoryEntity;
 public interface CategoryRepository extends JpaRepository<CategoryEntity, Long> {
   boolean existsByName(String name);
 
+  Optional<CategoryEntity> findByName(String name);
+
   @Query(value = "SELECT COUNT(*) FROM categories", nativeQuery = true)
   long countIncludingDeleted();
 

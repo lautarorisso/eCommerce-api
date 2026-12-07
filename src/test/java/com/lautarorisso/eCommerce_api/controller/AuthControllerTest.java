@@ -28,6 +28,9 @@ class AuthControllerTest {
   private MockMvc mockMvc;
 
   @MockitoBean
+  private com.lautarorisso.eCommerce_api.demo.DemoAuthService demoAuthService;
+
+  @MockitoBean
   private AuthenticationService authService;
 
   @MockitoBean

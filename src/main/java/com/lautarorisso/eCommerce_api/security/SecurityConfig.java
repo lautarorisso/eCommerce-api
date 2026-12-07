@@ -27,6 +27,9 @@ public class SecurityConfig {
   private final JwtAuthenticationFilter jwtFilter;
   private final RateLimitInterceptor rateLimitInterceptor;
 
+  @Value("${demo.enabled:false}")
+  private boolean demoEnabled;
+
   @Value("${cors.allowed-origins}")
   private List<String> allowedOrigins;
 
@@ -55,6 +58,7 @@ public class SecurityConfig {
             .accessDeniedHandler((req, res, e) -> com.lautarorisso.eCommerce_api.exceptions.Problems.write(
                 req, res, org.springframework.http.HttpStatus.FORBIDDEN, "Access denied")))
         .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
+        .addFilterAfter(new com.lautarorisso.eCommerce_api.demo.DemoRestrictionFilter(demoEnabled), JwtAuthenticationFilter.class)
         .addFilterBefore(rateLimitInterceptor, JwtAuthenticationFilter.class)
         .build();
   }
