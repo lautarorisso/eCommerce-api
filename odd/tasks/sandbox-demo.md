@@ -16,6 +16,11 @@ S1 — Acceso sin fricción: `POST /auth/demo-login` público, sin email ni cont
 S2 — Usuarios preconfigurados: al menos un cliente demo y un admin demo (limitado, ver decisiones), creados por el seeder con la base vacía y recreados tras el reset.
 S3 — Catálogo realista: ~30 productos con variantes (talle/color, etc.) y categorías, para probar filtros, paginación y búsqueda de inmediato.
 S4 — Carrito y reserva de stock: el stock se reserva al crear la orden/pasar al pago y se libera si expira o se cancela (hoy el stock se descuenta recién al pagar; esta spec cambia esa regla).
+S4b — Estados de stock (decisión del usuario): por producto/variante se distinguen `disponible` (se puede vender ya), `reservado` (apartado por un pedido en curso o pendiente de pago) y `descontado` (pago confirmado o despachado). Invariante: disponible + reservado + descontado = stock físico inicial (salvo reposiciones).
+  - La reserva tiene fecha de vencimiento: unos minutos para tarjeta/billetera, un tiempo mayor para transferencia. Si vence, el stock reservado vuelve a disponible (tarea programada + chequeo al consultar).
+  - Revalidar stock justo antes de cobrar (al crear la preferencia/pago), dentro de la misma transacción y con bloqueo.
+  - Liberar sin duplicar ni restar de más ante cancelaciones, expiraciones, pagos rechazados y webhooks repetidos: toda transición (reservar → liberar / reservar → descontar) es idempotente y se registra por orden (p. ej. flag/estado de reserva por ítem), de modo que un segundo intento no tiene efecto.
+  - Pruebas obligatorias: doble webhook, cancelar tras expirar, pago aprobado tras expirar la reserva, concurrencia sobre el último ítem.
 S5 — Pagos sandbox Mercado Pago: crear preferencia/checkout de prueba por orden; webhook que valida y actualiza el estado de la orden y descuenta/confirma stock; idempotente.
 S6 — Documentación de pagos: tarjetas de prueba en el README para simular pago aprobado y pago rechazado, y cómo observar el webhook actualizando orden y stock.
 S7 — Admin: con el token demo de admin se puede crear un producto, cambiar estado de envío y ver métricas básicas de venta (endpoint de métricas: ventas totales, cantidad de órdenes por estado, productos más vendidos).
@@ -27,10 +32,10 @@ S12 — Colección Postman pública y automática: generada desde el OpenAPI (en
 
 ### Tasks
 
-T1 — S10 — RFC 7807 global, /health — TODO
+T1 — S10 — RFC 7807 global (incl. 401/403/429 de filtros), /health en la raíz — IN PROGRESS (rama feat/problem-details-health)
 T2 — S1, S2 — demo-login + usuarios demo — TODO
 T3 — S3 — catálogo de ~30 productos con variantes — TODO
-T4 — S4 — reserva de stock — TODO
+T4 — S4, S4b — estados de stock disponible/reservado/descontado con vencimiento — TODO
 T5 — S5, S6 — Mercado Pago sandbox + webhook + docs de tarjetas — TODO
 T6 — S7 — endpoints/métricas de admin — TODO
 T7 — S8 — ejemplos OpenAPI/Scalar — TODO

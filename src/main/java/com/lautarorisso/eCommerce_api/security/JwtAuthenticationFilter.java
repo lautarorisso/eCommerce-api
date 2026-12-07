@@ -43,9 +43,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       claims = jwtService.getClaims(token);
     } catch (JwtException e) {
       log.warn("Invalid JWT token: {}", e.getMessage());
-      response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-      response.setContentType("application/json");
-      response.getWriter().write("{\"error\":\"Invalid or expired token\"}");
+      com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
+          org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid or expired token");
       return;
     }
     String email = claims.getSubject();
@@ -53,9 +52,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     String role = claims.get("role", String.class);
     if (email == null || userId == null || role == null) {
       log.warn("JWT token missing required claims");
-      response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-      response.setContentType("application/json");
-      response.getWriter().write("{\"error\":\"Invalid token: missing claims\"}");
+      com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
+          org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid token: missing claims");
       return;
     }
     UserDetails userDetails;
@@ -63,9 +61,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       userDetails = userDetailsService.loadUserByUsername(email);
     } catch (UsernameNotFoundException e) {
       log.warn("JWT token for a user that no longer exists");
-      response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-      response.setContentType("application/json");
-      response.getWriter().write("{\"error\":\"Invalid or expired token\"}");
+      com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
+          org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid or expired token");
       return;
     }
 

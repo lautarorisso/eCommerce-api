@@ -1,12 +1,12 @@
 package com.lautarorisso.eCommerce_api.exceptions;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -21,147 +21,133 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+  private ResponseEntity<ProblemDetail> problem(HttpStatusCode status, String detail, HttpServletRequest request) {
+    HttpStatus resolved = HttpStatus.resolve(status.value());
+    String title = resolved != null ? resolved.getReasonPhrase() : "Error";
+    return ResponseEntity.status(status).contentType(Problems.PROBLEM_JSON)
+        .body(Problems.of(status, title, detail, request.getRequestURI()));
+  }
+
   @ExceptionHandler(ResourceNotFoundException.class)
-  public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
+  public ResponseEntity<ProblemDetail> handleNotFound(ResourceNotFoundException ex, HttpServletRequest req) {
     log.warn("Resource not found: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.NOT_FOUND)
-        .body(new ErrorResponse(HttpStatus.NOT_FOUND.value(), ex.getMessage()));
+    return problem(HttpStatus.NOT_FOUND, ex.getMessage(), req);
   }
 
   @ExceptionHandler(DuplicateResourceException.class)
-  public ResponseEntity<ErrorResponse> handleConflict(DuplicateResourceException ex) {
+  public ResponseEntity<ProblemDetail> handleDuplicate(DuplicateResourceException ex, HttpServletRequest req) {
     log.warn("Duplicate resource: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(new ErrorResponse(HttpStatus.CONFLICT.value(), ex.getMessage()));
+    return problem(HttpStatus.CONFLICT, ex.getMessage(), req);
   }
 
   @ExceptionHandler(InsufficientResourcesException.class)
-  public ResponseEntity<ErrorResponse> handleConflict(InsufficientResourcesException ex) {
+  public ResponseEntity<ProblemDetail> handleInsufficient(InsufficientResourcesException ex, HttpServletRequest req) {
     log.warn("Insufficient resources: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(new ErrorResponse(HttpStatus.CONFLICT.value(), ex.getMessage()));
+    return problem(HttpStatus.CONFLICT, ex.getMessage(), req);
   }
 
   @ExceptionHandler(InvalidOperationException.class)
-  public ResponseEntity<ErrorResponse> handleBadRequest(InvalidOperationException ex) {
+  public ResponseEntity<ProblemDetail> handleBadRequest(InvalidOperationException ex, HttpServletRequest req) {
     log.warn("Invalid operation: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), ex.getMessage()));
+    return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), req);
   }
 
   @ExceptionHandler(BadCredentialsException.class)
-  public ResponseEntity<ErrorResponse> handleBadCredentials(BadCredentialsException ex) {
-    log.error("Bad credentials attempt");
-    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-        .body(new ErrorResponse(HttpStatus.UNAUTHORIZED.value(), "Bad credentials"));
+  public ResponseEntity<ProblemDetail> handleBadCredentials(BadCredentialsException ex, HttpServletRequest req) {
+    log.warn("Bad credentials attempt");
+    return problem(HttpStatus.UNAUTHORIZED, "Bad credentials", req);
   }
 
   @ExceptionHandler(DataIntegrityViolationException.class)
-  public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+  public ResponseEntity<ProblemDetail> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest req) {
     log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(new ErrorResponse(HttpStatus.CONFLICT.value(),
-            "A record with the same unique value already exists (it may belong to a deleted record)"));
+    return problem(HttpStatus.CONFLICT,
+        "A record with the same unique value already exists (it may belong to a deleted record)", req);
   }
 
   @ExceptionHandler(ConstraintViolationException.class)
-  public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
-    String message = ex.getConstraintViolations().stream()
+  public ResponseEntity<ProblemDetail> handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest req) {
+    List<String> errors = ex.getConstraintViolations().stream()
         .map(v -> v.getPropertyPath() + ": " + v.getMessage())
-        .collect(Collectors.joining(", "));
-    log.warn("Constraint violation: {}", message);
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), message));
+        .toList();
+    log.warn("Constraint violation: {}", errors);
+    return validation(errors, req);
   }
 
   @ExceptionHandler(IllegalArgumentException.class)
-  public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
+  public ResponseEntity<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex, HttpServletRequest req) {
     log.warn("Illegal argument: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), ex.getMessage()));
+    return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), req);
   }
 
   @ExceptionHandler(AccessDeniedException.class)
-  public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
+  public ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException ex, HttpServletRequest req) {
     log.warn("Access denied: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.FORBIDDEN)
-        .body(new ErrorResponse(HttpStatus.FORBIDDEN.value(), ex.getMessage()));
+    return problem(HttpStatus.FORBIDDEN, "Access denied", req);
   }
 
   @ExceptionHandler(IllegalStateException.class)
-  public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException ex) {
+  public ResponseEntity<ProblemDetail> handleIllegalState(IllegalStateException ex, HttpServletRequest req) {
     log.warn("Illegal state: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(new ErrorResponse(HttpStatus.CONFLICT.value(), ex.getMessage()));
+    return problem(HttpStatus.CONFLICT, ex.getMessage(), req);
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)
-  public ResponseEntity<ErrorResponse> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
+  public ResponseEntity<ProblemDetail> handleHttpMessageNotReadable(HttpMessageNotReadableException ex, HttpServletRequest req) {
     log.warn("Malformed JSON request body");
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), "Malformed JSON request body"));
+    return problem(HttpStatus.BAD_REQUEST, "Malformed JSON request body", req);
   }
 
   @ExceptionHandler(MissingServletRequestParameterException.class)
-  public ResponseEntity<ErrorResponse> handleMissingParam(MissingServletRequestParameterException ex) {
+  public ResponseEntity<ProblemDetail> handleMissingParam(MissingServletRequestParameterException ex, HttpServletRequest req) {
     log.warn("Missing request parameter: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(), ex.getMessage()));
+    return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), req);
   }
 
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-  public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+  public ResponseEntity<ProblemDetail> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest req) {
     log.warn("Type mismatch for parameter '{}': {}", ex.getName(), ex.getValue());
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(new ErrorResponse(HttpStatus.BAD_REQUEST.value(),
-            "Invalid value for parameter '%s': %s".formatted(ex.getName(), ex.getValue())));
+    return problem(HttpStatus.BAD_REQUEST,
+        "Invalid value for parameter '%s': %s".formatted(ex.getName(), ex.getValue()), req);
   }
 
   @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-  public ResponseEntity<ErrorResponse> handleOptimisticLocking(ObjectOptimisticLockingFailureException ex) {
-    log.error("Optimistic locking failure: {}", ex.getMessage());
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(new ErrorResponse(HttpStatus.CONFLICT.value(), "Concurrent modification detected. Please retry."));
+  public ResponseEntity<ProblemDetail> handleOptimisticLocking(ObjectOptimisticLockingFailureException ex, HttpServletRequest req) {
+    log.warn("Optimistic locking failure: {}", ex.getMessage());
+    return problem(HttpStatus.CONFLICT, "Concurrent modification detected. Please retry.", req);
   }
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
-  public ResponseEntity<ValidationErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
+  public ResponseEntity<ProblemDetail> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest req) {
     List<String> errors = ex.getBindingResult().getFieldErrors().stream()
         .map(error -> error.getField() + ": " + error.getDefaultMessage())
         .toList();
     log.warn("Validation failed: {}", errors);
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .body(new ValidationErrorResponse(HttpStatus.BAD_REQUEST.value(), "Validation failed", errors));
+    return validation(errors, req);
+  }
+
+  private ResponseEntity<ProblemDetail> validation(List<String> errors, HttpServletRequest req) {
+    ResponseEntity<ProblemDetail> response = problem(HttpStatus.BAD_REQUEST, "Validation failed", req);
+    response.getBody().setProperty("errors", errors);
+    return response;
   }
 
   @ExceptionHandler(Exception.class)
-  public ResponseEntity<ErrorResponse> handleGenericException(Exception ex) {
+  public ResponseEntity<ProblemDetail> handleGenericException(Exception ex, HttpServletRequest req) {
     if (ex instanceof org.springframework.web.ErrorResponse frameworkError) {
       HttpStatusCode status = frameworkError.getStatusCode();
       log.warn("Request error ({}): {}", status.value(), ex.getMessage());
-      String message = status.value() == HttpStatus.NOT_FOUND.value() ? "Resource not found" : ex.getMessage();
-      return ResponseEntity.status(status).body(new ErrorResponse(status.value(), message));
+      String detail = status.value() == HttpStatus.NOT_FOUND.value() ? "Resource not found" : ex.getMessage();
+      return problem(status, detail, req);
     }
     log.error("Unexpected error: {}", ex.getMessage(), ex);
-    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-        .body(new ErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(), "An unexpected error occurred"));
-  }
-
-  public record ErrorResponse(int status, String message, LocalDateTime timestamp) {
-    public ErrorResponse(int status, String message) {
-      this(status, message, LocalDateTime.now());
-    }
-  }
-
-  public record ValidationErrorResponse(int status, String message, List<String> errors, LocalDateTime timestamp) {
-    public ValidationErrorResponse(int status, String message, List<String> errors) {
-      this(status, message, errors, LocalDateTime.now());
-    }
+    return problem(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred", req);
   }
 }

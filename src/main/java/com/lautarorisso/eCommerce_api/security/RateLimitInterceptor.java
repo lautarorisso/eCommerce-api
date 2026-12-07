@@ -51,10 +51,9 @@ public class RateLimitInterceptor extends OncePerRequestFilter {
       });
 
       if (info.count.get() > rule.maxAttempts()) {
-        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.setContentType("application/json");
-        response.getWriter().write(
-            "{\"status\":429,\"message\":\"" + rule.message() + "\"}");
+        response.setHeader("Retry-After", String.valueOf(Math.max(1, rule.windowMs() / 1000)));
+        com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
+            HttpStatus.TOO_MANY_REQUESTS, rule.message());
         return;
       }
     }

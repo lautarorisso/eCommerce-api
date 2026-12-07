@@ -38,7 +38,7 @@ public class SecurityConfig {
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/auth/**").permitAll()
-            .requestMatchers("/actuator/health").permitAll()
+            .requestMatchers("/health", "/health/**").permitAll()
             .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
@@ -49,6 +49,11 @@ public class SecurityConfig {
             .requestMatchers("/api/carts/**").authenticated()
             .requestMatchers("/api/orders/**").authenticated()
             .anyRequest().authenticated())
+        .exceptionHandling(ex -> ex
+            .authenticationEntryPoint((req, res, e) -> com.lautarorisso.eCommerce_api.exceptions.Problems.write(
+                req, res, org.springframework.http.HttpStatus.UNAUTHORIZED, "Authentication is required"))
+            .accessDeniedHandler((req, res, e) -> com.lautarorisso.eCommerce_api.exceptions.Problems.write(
+                req, res, org.springframework.http.HttpStatus.FORBIDDEN, "Access denied")))
         .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
         .addFilterBefore(rateLimitInterceptor, JwtAuthenticationFilter.class)
         .build();
