@@ -116,7 +116,6 @@ public class OrderServiceImpl implements OrderService {
   }
 
   @Transactional
-  @Transactional
   @Override
   public void shipOrder(Long orderId, String shippingAddress, String trackingNumber) {
     OrderEntity order = orderRepository.findById(orderId)
