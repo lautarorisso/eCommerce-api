@@ -392,6 +392,10 @@ select {
 .price {
   text-align: right;
   font-weight: 700;
+  white-space: nowrap;
+  /* Lines up with the first line of the name instead of floating between the name's lines. */
+  align-self: start;
+  padding-top: 0.1rem;
 }
 
 /* The ledger: available / reserved / sold, always adding up to the physical stock. */
