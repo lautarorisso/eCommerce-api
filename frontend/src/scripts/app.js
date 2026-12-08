@@ -1,4 +1,4 @@
-// Mostrador: a small storefront that walks through the eCommerce API.
+// Tienda: a small storefront that walks through the eCommerce API.
 // No framework: the page is static and every interaction is a fetch to the same origin.
 
 const PAGE_SIZE = 10;
@@ -369,7 +369,7 @@ function createProductRow(product) {
     </div>
     <div class="price"></div>
     <div class="ledger">
-      <div class="ledger-bar" aria-hidden="true"><i class="avail"></i><i class="resv"></i><i class="sold"></i></div>
+      <div class="ledger-bar" aria-hidden="true"><i class="avail"></i><i class="resv"></i></div>
       <span class="ledger-text"></span>
     </div>
     <form class="buy">
@@ -377,6 +377,15 @@ function createProductRow(product) {
       <button type="submit" class="secondary">Agregar</button>
     </form>`;
   return row;
+}
+
+/**
+ * The bar shows the units the store holds today: available (green) and reserved by unpaid orders (yellow).
+ * Sold units only go in the text: they keep adding up, and in the bar they made a restocked product look short.
+ * flex-grow animates; a 0.0001 floor keeps the transition smooth from zero and, with no stock, leaves the track empty.
+ */
+function ledgerGrow(available, reserved) {
+  return [Math.max(available, 0.0001), Math.max(reserved, 0.0001)];
 }
 
 function updateProductRow(row, product) {
@@ -391,11 +400,10 @@ function updateProductRow(row, product) {
   if (product.imageUrl) thumb.src = product.imageUrl;
   $('p', row).textContent = [product.categoryName, product.description].filter(Boolean).join('. ');
   $('.price', row).textContent = formatMoney(product.unitPrice);
-  const [a, r, s] = row.querySelectorAll('.ledger-bar i');
-  // flex-grow animates; a 0.0001 floor keeps the transition smooth from zero.
-  a.style.flexGrow = Math.max(available, 0.0001);
-  r.style.flexGrow = Math.max(reserved, 0.0001);
-  s.style.flexGrow = Math.max(sold, 0.0001);
+  const [a, r] = row.querySelectorAll('.ledger-bar i');
+  const [availableGrow, reservedGrow] = ledgerGrow(available, reserved);
+  a.style.flexGrow = availableGrow;
+  r.style.flexGrow = reservedGrow;
   $('.ledger-text', row).innerHTML =
     `<span><strong>${available}</strong> disponibles</span><span>${reserved} reservadas, ${sold} vendidas</span>`;
   const input = $('input', row);
@@ -1136,7 +1144,7 @@ function renderProductPage(product) {
         <p class="detail-price">${formatMoney(product.unitPrice)}</p>
         <p class="detail-desc">${escapeHtml(product.description)}</p>
         <div class="ledger">
-          <div class="ledger-bar" aria-hidden="true"><i class="avail" style="flex-grow:${Math.max(available, 0.0001)}"></i><i class="resv" style="flex-grow:${Math.max(reserved, 0.0001)}"></i><i class="sold" style="flex-grow:${Math.max(sold, 0.0001)}"></i></div>
+          <div class="ledger-bar" aria-hidden="true"><i class="avail" style="flex-grow:${ledgerGrow(available, reserved)[0]}"></i><i class="resv" style="flex-grow:${ledgerGrow(available, reserved)[1]}"></i></div>
           <span class="ledger-text"><span><strong>${available}</strong> disponibles</span><span>${reserved} reservadas, ${sold} vendidas</span></span>
         </div>
         <form class="buy-detail" data-id="${product.id}" data-name="${escapeHtml(product.name)}">

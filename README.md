@@ -181,7 +181,7 @@ src/main/java/com/lautarorisso/eCommerce_api/
 ├── exceptions/     Error handling (RFC 7807)
 └── ...             DTOs, MapStruct mappers, JPA entities and repositories
 src/main/resources/db/migration/   Flyway migrations V1–V7
-frontend/                          Mostrador storefront (Astro, plain JavaScript and CSS)
+frontend/                          Tienda storefront (Astro, plain JavaScript and CSS)
 scripts/generate-postman.mjs       Postman collection generator
 ```
 

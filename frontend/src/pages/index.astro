@@ -6,7 +6,7 @@ import '../styles/app.css';
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mostrador, tienda de prueba de eCommerce API</title>
+  <title>Tienda de prueba de eCommerce API</title>
   <meta name="description" content="Tienda de prueba para recorrer la eCommerce API: catálogo, carrito, reserva de stock y pagos con la billetera Digital Money House." />
   <script is:inline>
     // Applied before the first paint so the page never flashes the wrong theme.
@@ -22,7 +22,7 @@ import '../styles/app.css';
 </head>
 <body>
   <header class="bar">
-    <a class="mark" href="/">Mostrador</a>
+    <a class="mark" href="/">Tienda</a>
     <label class="search">
       <span class="sr-only">Buscar productos</span>
       <input id="search" type="search" placeholder="Buscar en 30 productos" autocomplete="off" />
@@ -71,7 +71,7 @@ import '../styles/app.css';
       <dl class="legend">
         <div><dt><i class="sw avail"></i>Disponible</dt><dd>se puede comprar ya</dd></div>
         <div><dt><i class="sw resv"></i>Reservado</dt><dd>apartado por un pedido sin pagar</dd></div>
-        <div><dt><i class="sw sold"></i>Vendido</dt><dd>pago confirmado</dd></div>
+        <div><dt><i class="sw empty"></i>Sin stock</dt><dd>no queda nada para vender; las ventas se cuentan aparte</dd></div>
       </dl>
     </aside>
 
