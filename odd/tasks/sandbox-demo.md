@@ -54,3 +54,5 @@ L8: Revisión de endpoints sin uso en el frontend.
 - Quedan solo en Scalar y Postman: CRUD de categorías, `GET /api/categories/{id}`, `GET /api/orders/user/{userId}`, `PATCH /api/carts/{id}/recover` y `/api/users`.
 - Se elimina `PATCH /api/orders/{id}/pay` y `PAYMENTS_MANUAL`: marcaba pedidos como pagados sin cobrar y duplicaba el flujo de Mercado Pago. Los tests llevan el pedido a PAID con el webhook y el gateway simulado.
 - Una sesión con cuenta propia ya no se renueva en silencio con la cuenta demo cuando vence el token: se cierra y se pide volver a entrar.
+L9: Revisión de responsive. Las filas del catálogo se adaptan al ancho de la lista (container queries) y no al de la ventana, porque junto a la barra lateral y el carrito la lista puede ser angosta incluso en pantallas grandes. En anchos medios el buscador pasa a su propia fila; los botones, enlaces y pestañas no se parten en varias líneas; la tabla del pedido oculta la columna de precio unitario en pantallas muy chicas. Verificado a 15 anchos (280 a 1920 px) en las 6 vistas: sin desborde horizontal ni elementos que se pisen.
+

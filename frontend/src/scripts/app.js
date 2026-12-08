@@ -566,7 +566,7 @@ async function showOrder(id) {
       <tr>
         <td><a href="#producto/${i.productId}">${escapeHtml(i.productName)}</a></td>
         <td class="num">${i.quantity}</td>
-        <td class="num">${formatMoney(i.unitPrice)}</td>
+        <td class="num unit">${formatMoney(i.unitPrice)}</td>
         <td class="num">${formatMoney(i.subtotal)}</td>
       </tr>`).join('');
     box.innerHTML = `
@@ -580,11 +580,13 @@ async function showOrder(id) {
           <div><dt>Creado</dt><dd>${order.createdAt ? dateTime.format(new Date(order.createdAt)) : ''}</dd></div>
           ${asAdmin ? `<div><dt>Cliente</dt><dd>${order.userId}</dd></div>` : ''}
         </dl>
+        <div class="table-scroll">
         <table class="order-items">
-          <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Subtotal</th></tr></thead>
+          <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num unit">Precio</th><th class="num">Subtotal</th></tr></thead>
           <tbody>${rows}</tbody>
-          <tfoot><tr><td colspan="3">Total</td><td class="num">${formatMoney(order.totalPrice)}</td></tr></tfoot>
+          <tfoot><tr><td colspan="2">Total</td><td class="unit"></td><td class="num">${formatMoney(order.totalPrice)}</td></tr></tfoot>
         </table>
+        </div>
         <ol class="orders">${orderHtml(order, asAdmin)}</ol>
       </div>`;
     startCountdowns();
