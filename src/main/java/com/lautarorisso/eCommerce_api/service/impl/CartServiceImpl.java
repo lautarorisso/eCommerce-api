@@ -45,7 +45,7 @@ public class CartServiceImpl implements CartService {
   @Override
   public CartDto addProduct(Long cartId, Long productId, int quantity) {
     CartEntity cart = validateCartAccess(cartId);
-    validateCartActive(cart);
+    reactivateIfAbandoned(cart);
     ProductEntity product = productRepository.findById(productId)
         .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
     Optional<CartItemEntity> existingItem = cart.getItems().stream()
@@ -69,7 +69,7 @@ public class CartServiceImpl implements CartService {
   @Override
   public CartDto removeProduct(Long cartId, Long productId) {
     CartEntity cart = validateCartAccess(cartId);
-    validateCartActive(cart);
+    reactivateIfAbandoned(cart);
     CartItemEntity existingItem = cart.getItems().stream()
         .filter(item -> item.getProduct().getId().equals(productId)).findFirst()
         .orElseThrow(() -> new ResourceNotFoundException("CartItem", "productId", productId.toString()));
@@ -82,7 +82,7 @@ public class CartServiceImpl implements CartService {
   @Override
   public CartDto updateQuantity(Long cartId, Long productId, int quantity) {
     CartEntity cart = validateCartAccess(cartId);
-    validateCartActive(cart);
+    reactivateIfAbandoned(cart);
     CartItemEntity existingItem = cart.getItems().stream()
         .filter(item -> item.getProduct().getId().equals(productId)).findFirst()
         .orElseThrow(() -> new ResourceNotFoundException("CartItem", "productId", productId.toString()));
@@ -99,7 +99,7 @@ public class CartServiceImpl implements CartService {
   @Override
   public void clearCart(Long cartId) {
     CartEntity cart = validateCartAccess(cartId);
-    validateCartActive(cart);
+    reactivateIfAbandoned(cart);
     cart.clear();
     cartRepository.save(cart);
   }
@@ -127,9 +127,10 @@ public class CartServiceImpl implements CartService {
     return cart;
   }
 
-  private void validateCartActive(CartEntity cart) {
+  /** "Abandoned" is a marker for inactivity, not a lock: using the cart again brings it back. */
+  private void reactivateIfAbandoned(CartEntity cart) {
     if (!cart.isActive()) {
-      throw new InvalidOperationException("Cart is not active");
+      cart.recover();
     }
   }
 

@@ -26,6 +26,12 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+  /**
+   * Why the token was not accepted. The request goes on as anonymous, so public endpoints still work with a stale
+   * token; protected ones answer 401 with this reason.
+   */
+  public static final String AUTH_ERROR_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".error";
+
   private final JwtService jwtService;
   private final CustomUserDetailsService userDetailsService;
 
@@ -42,9 +48,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     try {
       claims = jwtService.getClaims(token);
     } catch (JwtException e) {
-      log.warn("Invalid JWT token: {}", e.getMessage());
-      com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
-          org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid or expired token");
+      log.debug("Invalid JWT token: {}", e.getMessage());
+      continueAnonymous(request, response, chain, "Invalid or expired token");
       return;
     }
     String email = claims.getSubject();
@@ -52,17 +57,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     String role = claims.get("role", String.class);
     if (email == null || userId == null || role == null) {
       log.warn("JWT token missing required claims");
-      com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
-          org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid token: missing claims");
+      continueAnonymous(request, response, chain, "Invalid token: missing claims");
       return;
     }
     UserDetails userDetails;
     try {
       userDetails = userDetailsService.loadUserByUsername(email);
     } catch (UsernameNotFoundException e) {
-      log.warn("JWT token for a user that no longer exists");
-      com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
-          org.springframework.http.HttpStatus.UNAUTHORIZED, "Invalid or expired token");
+      log.debug("JWT token for a user that no longer exists");
+      continueAnonymous(request, response, chain, "Invalid or expired token");
       return;
     }
 
@@ -70,6 +73,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     var authentication = new UsernamePasswordAuthenticationToken(email, null, userDetails.getAuthorities());
     authentication.setDetails(new CurrentUser(userId, email, currentRole));
     SecurityContextHolder.getContext().setAuthentication(authentication);
+    chain.doFilter(request, response);
+  }
+
+  private void continueAnonymous(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
+      String reason) throws ServletException, IOException {
+    SecurityContextHolder.clearContext();
+    request.setAttribute(AUTH_ERROR_ATTRIBUTE, reason);
     chain.doFilter(request, response);
   }
 }

@@ -235,7 +235,8 @@ select {
 }
 
 .layout[data-view='orders'],
-.layout[data-view='admin'] {
+.layout[data-view='admin'],
+.layout[data-view='profile'] {
   grid-template-columns: minmax(0, 1fr) 21rem;
 }
 
@@ -843,7 +844,8 @@ button:disabled {
   }
 
   .layout[data-view='orders'],
-  .layout[data-view='admin'] {
+  .layout[data-view='admin'],
+  .layout[data-view='profile'] {
     grid-template-columns: 1fr;
   }
 
@@ -919,7 +921,8 @@ button:disabled {
 
   .layout,
   .layout[data-view='orders'],
-  .layout[data-view='admin'] {
+  .layout[data-view='admin'],
+  .layout[data-view='profile'] {
     grid-template-columns: minmax(0, 1fr);
     padding: 1rem;
   }
@@ -1271,6 +1274,66 @@ button:disabled {
 
   .bar .theme-toggle {
     padding-inline: 0.5rem;
+  }
+}
+
+/* Profile ---------------------------------------------------------------- */
+
+.profile h2 {
+  margin: 0 0 0.5rem;
+  font-size: var(--t-xl);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.profile .hint {
+  max-width: 60ch;
+}
+
+.profile-facts {
+  display: grid;
+  gap: 0;
+  margin: 1.25rem 0;
+  background: var(--surface);
+  border-radius: var(--radius-row);
+}
+
+.profile-facts div {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--paper);
+}
+
+.profile-facts div:last-child {
+  border-bottom: 0;
+}
+
+.profile-facts dt {
+  color: var(--ink-soft);
+}
+
+.profile-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-facts a {
+  margin-left: 0.75rem;
+  font-size: var(--t-sm);
+  color: var(--ink-soft);
+}
+
+.profile code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+@media (max-width: 30rem) {
+  .profile-facts div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
   }
 }
 

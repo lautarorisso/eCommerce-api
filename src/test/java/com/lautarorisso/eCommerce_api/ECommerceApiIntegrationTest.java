@@ -161,6 +161,16 @@ class ECommerceApiIntegrationTest {
   }
 
   @Test
+  @DisplayName("A stale token does not block public endpoints; protected ones answer 401 with the reason")
+  void staleToken_publicStillWorks() throws Exception {
+    mockMvc.perform(get("/api/products").header("Authorization", "Bearer not-a-token"))
+        .andExpect(status().isOk());
+    mockMvc.perform(get("/api/orders").header("Authorization", "Bearer not-a-token"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.detail").value("Invalid or expired token"));
+  }
+
+  @Test
   @DisplayName("Errors follow RFC 7807 (application/problem+json), including security errors")
   void errors_useProblemJson() throws Exception {
     mockMvc.perform(get("/api/orders"))

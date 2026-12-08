@@ -96,16 +96,21 @@ class CartServiceTest {
   }
 
   @Test
-  @DisplayName("addProduct - should throw InvalidOperationException when cart is not active")
-  void addProduct_withInactiveCart_throwsException() {
+  @DisplayName("addProduct - an abandoned cart becomes active again when used")
+  void addProduct_withAbandonedCart_reactivatesIt() {
     var cart = new CartEntity(user);
     cart.abandon();
 
     when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
+    when(productRepository.findById(1L)).thenReturn(Optional.of(product));
     doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
+    when(cartMapper.toDto(cart)).thenReturn(cartDto);
 
-    assertThrows(InvalidOperationException.class, () -> cartService.addProduct(1L, 1L, 2));
-    verify(cartRepository, never()).save(any());
+    cartService.addProduct(1L, 1L, 2);
+
+    assertEquals(CartStatus.ACTIVE, cart.getStatus());
+    assertEquals(1, cart.getItems().size());
+    verify(cartRepository).save(cart);
   }
 
   @Test

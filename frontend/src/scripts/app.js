@@ -82,9 +82,51 @@ const storage = {
 
 class ApiError extends Error {
   constructor(status, detail) {
-    super(detail);
+    super(spanishError(status, detail));
     this.status = status;
+    this.detail = detail;
   }
+}
+
+// The API answers in English (it is meant for developers too); the page explains the same thing in Spanish.
+const KNOWN_ERRORS = [
+  [/Insufficient stock for product '(.+)'|Not enough stock for product: (.+)/, (m) => `No hay stock suficiente de "${m[1] ?? m[2]}".`],
+  [/Price for product '(.+)' has changed/, (m) => `El precio de "${m[1]}" cambió. Actualizá el carrito y volvé a confirmar.`],
+  [/Cart is empty/, () => 'El carrito está vacío.'],
+  [/reservation expired/i, () => 'La reserva venció y el stock se liberó. Creá un pedido nuevo.'],
+  [/Reserved stock no longer covers '(.+)'/, (m) => `La reserva ya no cubre "${m[1]}". Creá un pedido nuevo.`],
+  [/Only pending orders/, () => 'Ese pedido ya no está esperando el pago.'],
+  [/Only paid orders can be shipped/, () => 'Solo se pueden despachar pedidos pagados.'],
+  [/Only shipped orders can be delivered/, () => 'Solo se pueden entregar pedidos despachados.'],
+  [/Shipping address cannot be empty/, () => 'Falta la dirección de envío.'],
+  [/Tracking number cannot be empty/, () => 'Falta el número de seguimiento.'],
+  [/cannot hold more than (\d+) units/, (m) => `Un producto no puede tener más de ${Number(m[1]).toLocaleString('es-AR')} unidades.`],
+  [/Cannot delete product/, () => 'No se puede borrar: el producto está en pedidos activos.'],
+  [/already exists/i, () => 'Ya existe uno con ese nombre.'],
+  [/Payments are not configured/, () => 'Los pagos no están configurados en este servidor: falta el token de prueba de Mercado Pago.'],
+  [/Payment provider/, () => 'Mercado Pago no respondió. Probá de nuevo en un momento.'],
+  [/Demo data is being restored/, () => 'La demo se está reiniciando. Probá de nuevo en unos segundos.'],
+  [/Concurrent modification/, () => 'Alguien cambió esto al mismo tiempo. Actualizá y probá de nuevo.'],
+  [/Invalid or expired token|Authentication is required/, () => 'Tu sesión venció. Volvé a entrar.'],
+];
+const ERRORS_BY_STATUS = {
+  400: 'Los datos enviados no son válidos.',
+  401: 'Tu sesión venció. Volvé a entrar.',
+  403: 'No tenés permiso para hacer esto.',
+  404: 'No encontramos lo que buscabas.',
+  409: 'No se pudo completar por el estado actual. Actualizá y probá de nuevo.',
+  429: 'Demasiados intentos seguidos. Esperá un minuto y probá de nuevo.',
+  502: 'Un servicio externo no respondió. Probá de nuevo en un momento.',
+  503: 'El servicio no está disponible en este momento.',
+};
+
+function spanishError(status, detail) {
+  if (status === 0) return detail;
+  for (const [pattern, message] of KNOWN_ERRORS) {
+    const match = detail && detail.match(pattern);
+    if (match) return message(match);
+  }
+  return ERRORS_BY_STATUS[status] ?? (status >= 500 ? 'Algo salió mal en el servidor. Probá de nuevo.' : `La API respondió ${status}.`);
 }
 
 // API ---------------------------------------------------------------------
@@ -744,9 +786,10 @@ async function createProduct(form) {
 
 function showView(view) {
   state.view = view;
-  if (view !== 'product' && view !== 'order' && /^#(producto|pedido)\//.test(location.hash)) {
+  if (view !== 'product' && view !== 'order' && /^#(producto|pedido)\/|^#perfil$/.test(location.hash)) {
     history.replaceState(null, '', location.pathname + location.search);
   }
+  if (view === 'profile' && location.hash !== '#perfil') history.replaceState(null, '', '#perfil');
   document.querySelectorAll('.view-tab').forEach((tab) => {
     if (tab.dataset.view === view) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
@@ -756,6 +799,47 @@ function showView(view) {
   $('.layout').dataset.view = view;
   if (view === 'orders') loadOrders();
   if (view === 'admin') loadAdmin();
+  if (view === 'profile') loadProfile();
+}
+
+// Profile -------------------------------------------------------------------
+// GET /api/users/me always answers with the caller's own account, so this page can only ever show
+// the visitor's own data. Nobody, not even the demo admin, can open someone else's profile here.
+
+async function loadProfile() {
+  const box = $('#profile');
+  if (!state.session) {
+    box.innerHTML = '<p class="empty">Preparando tu sesión…</p>';
+    return;
+  }
+  box.innerHTML = '<p class="empty">Cargando tu perfil…</p>';
+  try {
+    const me = await api('GET', '/api/users/me');
+    state.me = me;
+    const admin = me.role === 'ADMIN';
+    const orders = admin ? null : await api('GET', '/api/orders', { query: { userId: me.id, size: 1 } });
+    const units = (state.cart?.items ?? []).reduce((sum, item) => sum + item.quantity, 0);
+    if (state.view !== 'profile') return;
+    box.innerHTML = `
+      <div class="profile">
+        <h2>${escapeHtml(me.username)}</h2>
+        <p class="hint">${admin
+          ? 'Cuenta de administración compartida por todos los que prueban la demo. Gestiona el catálogo, los despachos y las métricas; no puede ver ni cambiar usuarios.'
+          : 'Cuenta de prueba creada solo para vos al entrar. Nadie más ve tu carrito ni tus pedidos, y se borra en el próximo reinicio de la demo (cada 6 horas).'}</p>
+        <dl class="profile-facts">
+          <div><dt>Usuario</dt><dd>${escapeHtml(me.username)}</dd></div>
+          <div><dt>Email</dt><dd>${escapeHtml(me.email)}</dd></div>
+          <div><dt>Rol</dt><dd>${admin ? 'Administrador' : 'Cliente'}</dd></div>
+          <div><dt>ID</dt><dd>${me.id}</dd></div>
+          ${admin ? '' : `
+          <div><dt>Pedidos</dt><dd>${orders.totalElements} <a href="#" data-goto="orders">Ver pedidos</a></dd></div>
+          <div><dt>En el carrito</dt><dd>${units === 1 ? '1 unidad' : `${units} unidades`}</dd></div>`}
+        </dl>
+        <p class="hint">Estos datos vienen de <code>GET /api/users/me</code>, que siempre responde con la cuenta del token.</p>
+      </div>`;
+  } catch (error) {
+    box.innerHTML = `<p class="empty">${escapeHtml(error.message)}</p>`;
+  }
 }
 
 // Product page -------------------------------------------------------------
@@ -766,6 +850,7 @@ function route() {
   const order = location.hash.match(/^#pedido\/(\d+)$/);
   if (product) showProduct(Number(product[1]));
   else if (order) showOrder(Number(order[1]));
+  else if (location.hash === '#perfil') { if (state.view !== 'profile') showView('profile'); }
   else if (state.view === 'product') showView('catalog');
   else if (state.view === 'order') showView('orders');
 }
@@ -881,6 +966,12 @@ function bindEvents() {
     addToCart(Number(form.dataset.id), quantity, form.dataset.name);
   });
   window.addEventListener('hashchange', route);
+  $('#profile').addEventListener('click', (e) => {
+    const link = e.target.closest('[data-goto]');
+    if (!link) return;
+    e.preventDefault();
+    showView(link.dataset.goto);
+  });
 
   $('#admin-products').addEventListener('submit', (e) => {
     e.preventDefault();

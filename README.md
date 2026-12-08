@@ -131,6 +131,7 @@ Configuration comes from `.env` (see `.env.example`). Secrets have no default. E
 | `JWT_EXPIRATION_HOURS` | No | `24` | Token lifetime |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000,http://localhost:5173` | Origins allowed by CORS |
 | `SHOW_SQL` | No | `false` | Log SQL statements |
+| `FORWARD_HEADERS_STRATEGY` | No | `none` | Set to `native` only behind a reverse proxy, so the client IP (rate limits) comes from `X-Forwarded-For`. With `none`, a client cannot fake its IP |
 
 ## Testing
 

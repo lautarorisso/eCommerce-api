@@ -1,6 +1,7 @@
 package com.lautarorisso.eCommerce_api.payment;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -8,11 +9,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -44,8 +46,8 @@ public class MercadoPagoGateway implements PaymentGateway {
     this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     // Bounded waits: a slow provider must not keep request threads (or an order's row lock) busy.
     SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-    requestFactory.setConnectTimeout(java.time.Duration.ofSeconds(5));
-    requestFactory.setReadTimeout(java.time.Duration.ofSeconds(15));
+    requestFactory.setConnectTimeout(Duration.ofSeconds(5));
+    requestFactory.setReadTimeout(Duration.ofSeconds(15));
     this.client = RestClient.builder().baseUrl(apiUrl).requestFactory(requestFactory).build();
   }
 
@@ -108,7 +110,7 @@ public class MercadoPagoGateway implements PaymentGateway {
     return accessToken;
   }
 
-  private <T> T call(java.util.function.Supplier<T> action) {
+  private <T> T call(Supplier<T> action) {
     try {
       T result = action.get();
       return result;

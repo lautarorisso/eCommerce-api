@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.lautarorisso.eCommerce_api.exceptions.Problems;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,7 +55,7 @@ public class RateLimitInterceptor extends OncePerRequestFilter {
 
       if (info.count.get() > rule.maxAttempts()) {
         response.setHeader("Retry-After", String.valueOf(Math.max(1, rule.windowMs() / 1000)));
-        com.lautarorisso.eCommerce_api.exceptions.Problems.write(request, response,
+        Problems.write(request, response,
             HttpStatus.TOO_MANY_REQUESTS, rule.message());
         return;
       }
