@@ -41,7 +41,7 @@ import '../styles/app.css';
     <button type="button" class="view-tab" data-view="admin" hidden>Panel de administración</button>
     <button type="button" class="view-tab" data-view="profile">Mi perfil</button>
     <a class="docs" href="/scalar">Documentación de la API</a>
-    <a class="wallet-link" id="wallet-link" href="#" target="_blank" rel="noopener" hidden>Mi billetera<span class="sr-only"> (se abre en otra pestaña)</span><span aria-hidden="true"> ↗</span></a>
+    <a class="wallet-link" id="wallet-link" href="#" hidden>Mi billetera</a>
   </nav>
 
   <div id="notice" class="notice" role="status" hidden></div>
@@ -71,7 +71,7 @@ import '../styles/app.css';
       <dl class="legend">
         <div><dt><i class="sw avail"></i>Disponible</dt><dd>se puede comprar ya</dd></div>
         <div><dt><i class="sw resv"></i>Reservado</dt><dd>apartado por un pedido sin pagar</dd></div>
-        <div><dt><i class="sw empty"></i>Sin stock</dt><dd>no queda nada para vender; las ventas se cuentan aparte</dd></div>
+        <div><dt><i class="sw out"></i>Sin stock</dt><dd>no queda nada para vender; las ventas se cuentan aparte</dd></div>
       </dl>
     </aside>
 

@@ -349,7 +349,7 @@ select {
 
 .sw.avail { background: var(--avail); }
 .sw.resv { background: var(--resv); }
-.sw.empty { background: var(--line); }
+.sw.out { background: var(--line); }
 
 /* Products -------------------------------------------------------------- */
 
