@@ -4,6 +4,7 @@ import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,33 +28,59 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
-@Tag(name = "Payments", description = "Mercado Pago sandbox checkout and webhook")
+@Tag(name = "Payments", description = "Payments with the Digital Money House wallet, its webhook and admin refunds")
 public class PaymentController {
 
   private final PaymentService paymentService;
 
-  @Value("${mercadopago.webhook-secret:}")
+  @Value("${dmh.webhook-secret:}")
   private String webhookSecret;
 
   @PostMapping("/orders/{orderId}/payment")
   @Operation(summary = "Start the payment of an order",
-      description = "Re-checks the stock reservation and returns the Mercado Pago checkout URL. With a test access token "
-          + "use `sandboxCheckoutUrl`. The order becomes PAID (and its stock sold) when Mercado Pago calls the webhook")
+      description = "Re-checks the stock reservation and creates a payment in Digital Money House. Send the buyer to "
+          + "`checkoutUrl`, where they confirm it with their wallet. The order becomes PAID (and its stock sold) when "
+          + "the wallet calls the webhook")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Checkout created"),
       @ApiResponse(responseCode = "404", description = "Order not found"),
       @ApiResponse(responseCode = "409", description = "Order is not payable or its reservation expired"),
-      @ApiResponse(responseCode = "503", description = "MP_ACCESS_TOKEN is not configured")
+      @ApiResponse(responseCode = "502", description = "The wallet did not answer or refused the request"),
+      @ApiResponse(responseCode = "503", description = "DMH_CLIENT_SECRET is not configured")
   })
   public PaymentService.CheckoutDto startPayment(@PathVariable Long orderId) {
     return paymentService.createCheckout(orderId);
   }
 
+  @PostMapping("/admin/orders/{orderId}/refund")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  @Operation(summary = "Refund an order (admin)",
+      description = "Gives the whole amount back to the buyer's wallet. The order becomes REFUNDED; if it was not "
+          + "shipped yet its units go back to available stock")
+  @ApiResponses({
+      @ApiResponse(responseCode = "204", description = "Refunded"),
+      @ApiResponse(responseCode = "404", description = "Order not found"),
+      @ApiResponse(responseCode = "409", description = "Only paid, shipped or delivered orders can be refunded"),
+      @ApiResponse(responseCode = "502", description = "The wallet refused the refund")
+  })
+  public void refund(@PathVariable Long orderId) {
+    paymentService.refundOrder(orderId);
+  }
+
+  @GetMapping("/admin/wallet/sales")
+  @Operation(summary = "Store wallet and sales (admin)",
+      description = "Balance of the store's Digital Money House account and its latest paid or refunded sales")
+  public PaymentGateway.MerchantSales sales() {
+    return paymentService.sales();
+  }
+
   @PostMapping("/payments/webhook")
   @ResponseStatus(HttpStatus.OK)
-  @Operation(summary = "Mercado Pago webhook",
-      description = "Called by Mercado Pago, not by clients. The payment is fetched from Mercado Pago and applied "
-          + "idempotently: approved -> order PAID and stock sold; rejected -> order cancelled and stock released")
+  @Operation(summary = "Wallet webhook",
+      description = "Called by Digital Money House, not by clients. Signed with `x-signature: ts=..,v1=..` (HMAC-SHA256 "
+          + "of `id:{paymentId};request-id:{x-request-id};ts:{ts};`). The payment is read back from the wallet and "
+          + "applied idempotently: approved -> order PAID and stock sold; rejected or expired -> order cancelled and "
+          + "stock released; refunded -> order REFUNDED")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Notification processed (or ignored)"),
       @ApiResponse(responseCode = "401", description = "Invalid signature")

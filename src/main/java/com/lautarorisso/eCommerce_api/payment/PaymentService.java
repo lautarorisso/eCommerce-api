@@ -32,16 +32,16 @@ public class PaymentService {
     PAID, PAID_AFTER_EXPIRATION, REFUNDED, CANCELLED, RECORDED, DUPLICATE, IGNORED
   }
 
-  @Schema(description = "Mercado Pago checkout for an order")
+  @Schema(description = "Wallet checkout for an order")
   public record CheckoutDto(
       @Schema(example = "12") Long orderId,
-      @Schema(example = "123456789-abcd-1234-abcd-1234567890ab") String preferenceId,
-      @Schema(example = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String checkoutUrl,
-      @Schema(description = "Open this one with a test access token", example = "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String sandboxCheckoutUrl,
+      @Schema(description = "Payment id in Digital Money House", example = "3f1c2b9e-6a0d-4c1e-9a43-0b7f5e2d8c11") String paymentId,
+      @Schema(description = "Digital Money House page where the buyer confirms the payment",
+          example = "https://wallet.example/pagar/3f1c2b9e-6a0d-4c1e-9a43-0b7f5e2d8c11") String checkoutUrl,
       @Schema(description = "Until when the stock stays reserved, in UTC", example = "2026-12-07T18:15:00Z") Instant reservationExpiresAt) {
   }
 
-  /** What the locked part of the checkout decided: a request to send to Mercado Pago, or an expired order. */
+  /** What the locked part of the checkout decided: a request to send to the wallet, or an expired order. */
   private record CheckoutPlan(PaymentGateway.PreferenceRequest request, Instant expiresAt, boolean expired) {
   }
 
@@ -61,7 +61,7 @@ public class PaymentService {
   }
 
   /**
-   * Re-checks the reservation under the order's row lock, commits, and only then asks Mercado Pago for a checkout,
+   * Re-checks the reservation under the order's row lock, commits, and only then asks the wallet for a payment,
    * so a slow provider never holds the lock. An expired reservation is released and stays released.
    */
   public CheckoutDto createCheckout(Long orderId) {
@@ -70,8 +70,7 @@ public class PaymentService {
       throw new IllegalStateException("The stock reservation expired and was released. Create a new order");
     }
     PaymentGateway.Preference preference = gateway.createPreference(plan.request());
-    return new CheckoutDto(orderId, preference.id(), preference.checkoutUrl(), preference.sandboxCheckoutUrl(),
-        plan.expiresAt());
+    return new CheckoutDto(orderId, preference.id(), preference.checkoutUrl(), plan.expiresAt());
   }
 
   private CheckoutPlan planCheckout(Long orderId) {
@@ -106,10 +105,10 @@ public class PaymentService {
   }
 
   /**
-   * Applies a payment notification. The payment is read back from Mercado Pago before taking any lock (the webhook
+   * Applies a payment notification. The payment is read back from the wallet before taking any lock (the webhook
    * body is not trusted); then the order is row-locked, so repeated or concurrent notifications cannot move stock
    * twice. Refunds run inside that transaction on purpose: if one fails everything rolls back, the webhook answers
-   * an error and Mercado Pago retries it, and the refund's idempotency key keeps the retry from refunding twice.
+   * an error and the wallet retries it, and the wallet ignores a second refund of the same payment.
    */
   public WebhookResult processPayment(String paymentId) {
     PaymentGateway.GatewayPayment payment = gateway.getPayment(paymentId);
@@ -187,6 +186,32 @@ public class PaymentService {
     saveStock(order);
     orderRepository.save(order);
     return WebhookResult.PAID_AFTER_EXPIRATION;
+  }
+
+  /**
+   * Admin: gives the money of a paid order back to the buyer's wallet. The order becomes REFUNDED (stock returns to
+   * available if it was not shipped yet). The wallet's own notification arrives later and is a duplicate.
+   */
+  public void refundOrder(Long orderId) {
+    tx.executeWithoutResult(status -> {
+      OrderEntity order = orderRepository.findByIdForUpdate(orderId)
+          .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
+      if (order.getPaymentId() == null || (order.getStatus() != OrderStatus.PAID
+          && order.getStatus() != OrderStatus.SHIPPED && order.getStatus() != OrderStatus.DELIVERED)) {
+        throw new IllegalStateException("Only paid, shipped or delivered orders can be refunded");
+      }
+      gateway.refund(order.getPaymentId());
+      order.markAsRefunded();
+      order.recordPayment(order.getPaymentId(), "refunded");
+      saveStock(order);
+      orderRepository.save(order);
+      log.info("Order {} refunded by an admin (payment {})", orderId, order.getPaymentId());
+    });
+  }
+
+  /** Admin: the store's wallet balance and latest sales. */
+  public PaymentGateway.MerchantSales sales() {
+    return gateway.sales();
   }
 
   private WebhookResult refundLatePayment(OrderEntity order, PaymentGateway.GatewayPayment payment) {

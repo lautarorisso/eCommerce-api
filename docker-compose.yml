@@ -32,14 +32,18 @@ services:
       DB_PASSWORD: "${DB_PASSWORD:?DB_PASSWORD is required, copy .env.example to .env and set it}"
       SHOW_SQL: ${SHOW_SQL:-false}
       DEMO_MODE: ${DEMO_MODE:-true}
-      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
-      MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
-      MP_CURRENCY: ${MP_CURRENCY:-ARS}
+      DMH_API_URL: ${DMH_API_URL:-http://host.docker.internal:8080/accounts-service}
+      DMH_TOKEN_URL: ${DMH_TOKEN_URL:-http://host.docker.internal:8081/realms/digital-money-house/protocol/openid-connect/token}
+      DMH_CLIENT_ID: ${DMH_CLIENT_ID:-mostrador}
+      DMH_CLIENT_SECRET: ${DMH_CLIENT_SECRET:-}
+      DMH_WEBHOOK_SECRET: ${DMH_WEBHOOK_SECRET:-}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required (min 32 chars), copy .env.example to .env and set it}"
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
       FORWARD_HEADERS_STRATEGY: ${FORWARD_HEADERS_STRATEGY:-none}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_healthy

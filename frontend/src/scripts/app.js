@@ -103,8 +103,11 @@ const KNOWN_ERRORS = [
   [/cannot hold more than (\d+) units/, (m) => `Un producto no puede tener más de ${Number(m[1]).toLocaleString('es-AR')} unidades.`],
   [/Cannot delete product/, () => 'No se puede borrar: el producto está en pedidos activos.'],
   [/already exists/i, () => 'Ya existe uno con ese nombre.'],
-  [/Payments are not configured/, () => 'Los pagos no están configurados en este servidor: falta el token de prueba de Mercado Pago.'],
-  [/Payment provider/, () => 'Mercado Pago no respondió. Probá de nuevo en un momento.'],
+  [/Payments are not configured/, () => 'Los pagos no están configurados en este servidor: falta conectar la billetera Digital Money House.'],
+  [/Payment not found in the wallet/, () => 'La billetera no encuentra ese pago.'],
+  [/Payment provider error \(409\)/, () => 'La billetera rechazó la operación: el pago ya no está aprobado o la tienda no tiene saldo para devolverlo.'],
+  [/Payment provider/, () => 'La billetera Digital Money House no respondió. Probá de nuevo en un momento.'],
+  [/Only paid, shipped or delivered orders can be refunded/, () => 'Solo se pueden reembolsar pedidos pagados, despachados o entregados.'],
   [/Demo data is being restored/, () => 'La demo se está reiniciando. Probá de nuevo en unos segundos.'],
   [/Concurrent modification/, () => 'Alguien cambió esto al mismo tiempo. Actualizá y probá de nuevo.'],
   [/Invalid or expired token|Authentication is required/, () => 'Tu sesión venció. Volvé a entrar.'],
@@ -440,14 +443,9 @@ function renderCart() {
     <div class="total"><span>Total</span><span>${formatMoney(state.cart.total)}</span></div>
     <button type="button" class="quiet clear-cart" data-clear>Vaciar carrito</button>
     <form id="checkout">
-      <fieldset class="methods">
-        <legend>Cómo vas a pagar</legend>
-        <label><input type="radio" name="method" value="CARD" checked /> <span>Tarjeta o billetera <small>reserva el stock 15 minutos</small></span></label>
-        <label><input type="radio" name="method" value="TRANSFER" /> <span>Transferencia <small>reserva el stock 24 horas</small></span></label>
-      </fieldset>
       <button type="submit" class="primary">Reservar stock y confirmar pedido</button>
     </form>
-    <p class="hint">Al confirmar, las unidades pasan de disponibles a reservadas hasta que pagues o venza la reserva.</p>`;
+    <p class="hint">Pagás con tu billetera Digital Money House. Al confirmar, las unidades quedan reservadas 15 minutos para que hagas el pago.</p>`;
 }
 
 async function clearCart() {
@@ -499,7 +497,7 @@ function orderHtml(order, asAdmin) {
   let actions = '';
   if (order.status === 'PENDING' && !asAdmin) {
     actions = `
-      <button type="button" class="primary" data-pay="${order.id}">Pagar con Mercado Pago</button>
+      <button type="button" class="primary" data-pay="${order.id}">Pagar con Digital Money House</button>
       <button type="button" class="quiet" data-cancel="${order.id}">Cancelar pedido</button>`;
   }
   if (asAdmin && order.status === 'PAID') {
@@ -512,6 +510,9 @@ function orderHtml(order, asAdmin) {
   }
   if (asAdmin && order.status === 'SHIPPED') {
     actions = `<button type="button" class="secondary" data-deliver="${order.id}">Marcar como entregado</button>`;
+  }
+  if (asAdmin && ['PAID', 'SHIPPED', 'DELIVERED'].includes(order.status) && order.paymentStatus === 'approved') {
+    actions += ` <button type="button" class="quiet" data-refund="${order.id}">Reembolsar</button>`;
   }
   const countdown = order.reservationSecondsLeft != null
     ? `<span class="countdown" data-seconds="${order.reservationSecondsLeft}">Stock reservado por <strong></strong></span>`
@@ -536,7 +537,7 @@ function refreshOrders() {
   return loadOrders();
 }
 
-const METHOD_TEXT = { CARD: 'Tarjeta o billetera', TRANSFER: 'Transferencia' };
+const METHOD_TEXT = { CARD: 'Billetera Digital Money House', TRANSFER: 'Billetera Digital Money House' };
 const dateTime = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
 
 async function showOrder(id) {
@@ -608,12 +609,11 @@ function startCountdowns() {
 async function pay(orderId) {
   try {
     const checkoutInfo = await api('POST', `/api/orders/${orderId}/payment`);
-    const url = checkoutInfo.sandboxCheckoutUrl || checkoutInfo.checkoutUrl;
-    notify('Te llevamos al checkout de prueba de Mercado Pago. Usá una tarjeta de prueba con el titular APRO (aprobado) u OTHE (rechazado).', 'info', true);
-    location.assign(url);
+    notify('Te llevamos a Digital Money House para que confirmes el pago con tu billetera.', 'info', true);
+    location.assign(checkoutInfo.checkoutUrl);
   } catch (error) {
     if (error.status === 503) {
-      notify('Los pagos no están configurados en este servidor: falta MP_ACCESS_TOKEN. El pedido sigue reservado hasta que venza.', 'warn', true);
+      notify('Los pagos no están configurados en este servidor: falta conectar la billetera Digital Money House. El pedido sigue reservado hasta que venza.', 'warn', true);
     } else {
       fail(error);
     }
@@ -642,6 +642,7 @@ async function loadAdmin() {
     ]);
     renderMetrics(metrics);
     loadAdminProducts();
+    loadWallet();
     const orders = [...paid.content, ...shipped.content];
     $('#admin-orders').innerHTML = orders.length
       ? orders.map((order) => orderHtml(order, true)).join('')
@@ -649,6 +650,27 @@ async function loadAdmin() {
     startCountdowns();
   } catch (error) {
     fail(error);
+  }
+}
+
+async function loadWallet() {
+  const box = $('#wallet');
+  try {
+    const wallet = await api('GET', '/api/admin/wallet/sales');
+    const rows = wallet.sales.slice(0, 10).map((sale) => `
+      <tr>
+        <td><a href="#pedido/${escapeHtml(sale.externalReference)}">Pedido ${escapeHtml(sale.externalReference)}</a></td>
+        <td>${sale.status === 'refunded' ? 'Reembolsado' : 'Cobrado'}</td>
+        <td>${sale.paidAt ? dateTime.format(new Date(sale.paidAt)) : ''}</td>
+        <td class="num">${formatMoney(sale.amount)}</td>
+      </tr>`).join('');
+    box.innerHTML = `
+      <p class="wallet-balance"><span>Saldo en <strong>${escapeHtml(wallet.alias)}</strong></span> <strong>${formatMoney(wallet.balance)}</strong></p>
+      ${rows ? `<div class="table-scroll"><table class="order-items">
+        <thead><tr><th>Venta</th><th>Estado</th><th>Fecha</th><th class="num">Importe</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : '<p class="empty">Todavía no hay ventas cobradas con la billetera.</p>'}`;
+  } catch (error) {
+    box.innerHTML = `<p class="empty">${escapeHtml(error.message)}</p>`;
   }
 }
 
@@ -752,6 +774,17 @@ async function ship(orderId, form) {
   try {
     await api('PATCH', `/api/orders/${orderId}/ship`, { body: data });
     notify(`Pedido ${orderId} despachado.`, 'ok');
+    await refreshOrders();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+async function refund(orderId) {
+  if (!confirm(`¿Devolver el total del pedido ${orderId} a la billetera del cliente?`)) return;
+  try {
+    await api('POST', `/api/admin/orders/${orderId}/refund`);
+    notify(`Pedido ${orderId} reembolsado. El dinero volvió a la billetera del cliente.`, 'ok');
     await refreshOrders();
   } catch (error) {
     fail(error);
@@ -1000,7 +1033,7 @@ function bindEvents() {
     e.preventDefault();
     const button = e.target.querySelector('button[type="submit"]');
     button.disabled = true;
-    checkout(new FormData(e.target).get('method')).finally(() => (button.disabled = false));
+    checkout('CARD').finally(() => (button.disabled = false));
   });
 
   document.querySelectorAll('.seg[data-role]').forEach((button) =>
@@ -1015,6 +1048,7 @@ function bindEvents() {
     if (target.dataset.pay) { target.disabled = true; pay(Number(target.dataset.pay)); }
     if (target.dataset.cancel) cancel(Number(target.dataset.cancel));
     if (target.dataset.deliver) deliver(Number(target.dataset.deliver));
+    if (target.dataset.refund) refund(Number(target.dataset.refund));
   };
   $('#orders').addEventListener('click', orderActions);
   $('#order').addEventListener('click', orderActions);
@@ -1063,23 +1097,37 @@ async function start() {
   renderSession();
   renderCart();
 
-  // Mercado Pago sends the buyer back here with ?payment=success|failure|pending and appends
-  // external_reference, which is the order id.
+  // Digital Money House sends the buyer back here with ?order=<id>&payment=approved|rejected.
   const params = new URLSearchParams(location.search);
-  const result = params.get('payment');
-  if (result) {
-    const orderId = params.get('external_reference');
-    history.replaceState(null, '', location.pathname + (orderId ? `#pedido/${orderId}` : ''));
+  const orderId = params.get('order');
+  if (orderId) {
+    const result = params.get('payment');
+    history.replaceState(null, '', `${location.pathname}#pedido/${orderId}`);
     const messages = {
-      success: ['Mercado Pago aprobó el pago. En cuanto llegue el aviso a la API el pedido pasa a pagado y el stock reservado queda vendido.', 'ok'],
-      failure: ['Mercado Pago rechazó el pago. Al recibir el aviso, la API cancela el pedido y devuelve el stock.', 'error'],
-      pending: ['El pago quedó pendiente. El stock sigue reservado hasta que se acredite o venza la reserva.', 'warn'],
+      approved: ['Pagaste con Digital Money House. El pedido pasa a pagado en cuanto llega el aviso de la billetera.', 'ok'],
+      rejected: ['Rechazaste el pago en la billetera. El pedido se cancela y el stock vuelve a estar disponible.', 'warn'],
     };
-    const [message, tone] = messages[result] ?? messages.pending;
+    const [message, tone] = messages[result] ?? ['Volviste de la billetera sin pagar. El stock sigue reservado hasta que venza.', 'info'];
     notify(message, tone, true);
     if (state.session) {
-      if (orderId) route();
-      else showView('orders');
+      route();
+      if (result) waitForPayment(Number(orderId));
+    }
+  }
+}
+
+// The wallet's notification usually lands before the buyer is back, but not always: look again a few times.
+async function waitForPayment(orderId, tries = 6) {
+  for (let i = 0; i < tries; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const order = await api('GET', `/api/orders/${orderId}`);
+      if (order.status !== 'PENDING') {
+        if (state.view === 'order') showOrder(orderId);
+        return;
+      }
+    } catch {
+      return;
     }
   }
 }

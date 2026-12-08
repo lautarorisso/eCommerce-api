@@ -7,7 +7,7 @@ import '../styles/app.css';
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mostrador, tienda de prueba de eCommerce API</title>
-  <meta name="description" content="Tienda de prueba para recorrer la eCommerce API: catálogo, carrito, reserva de stock y pagos de prueba con Mercado Pago." />
+  <meta name="description" content="Tienda de prueba para recorrer la eCommerce API: catálogo, carrito, reserva de stock y pagos con la billetera Digital Money House." />
   <script is:inline>
     // Applied before the first paint so the page never flashes the wrong theme.
     try {
@@ -105,6 +105,11 @@ import '../styles/app.css';
         <section class="admin-block">
           <h2>Ventas</h2>
           <dl id="metrics" class="metrics"></dl>
+        </section>
+        <section class="admin-block">
+          <h2>Billetera de la tienda</h2>
+          <p class="hint">Lo cobrado con Digital Money House entra a la cuenta de la tienda. Los reembolsos salen de acá.</p>
+          <div id="wallet"></div>
         </section>
         <section class="admin-block">
           <h2>Pedidos para despachar</h2>

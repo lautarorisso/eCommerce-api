@@ -1,13 +1,13 @@
 # eCommerce API
 
-A Spring Boot e-commerce backend with a public sandbox: one-click demo accounts, a 30-product catalog, stock reservations that expire, and a Mercado Pago sandbox checkout. It also ships a small storefront that uses the API end to end.
+A Spring Boot e-commerce backend with a public sandbox: one-click demo accounts, a 30-product catalog, stock reservations that expire, and payments with [Digital Money House](https://github.com/lautarorisso/digital-money-house), a digital wallet I also built. It also ships a small storefront that uses the API end to end.
 
 The project is meant to show backend design choices: stock consistency under concurrency, idempotent payment handling, secure defaults, and a setup that runs with one command.
 
 ## Highlights
 
 - **Stock that stays consistent.** Each product tracks available, reserved and sold units. Reservations expire (15 minutes for card or wallet, 24 hours for bank transfer) and a scheduled job releases them. Repeated webhooks, cancellations or expirations never release or deduct twice.
-- **Payments with Mercado Pago (sandbox).** Before changing an order, the API reads the payment back from Mercado Pago. An approved payment whose reservation has already expired gets the stock reserved again, or is refunded if the stock is gone.
+- **Payments with my own wallet.** The store is a merchant in [Digital Money House](https://github.com/lautarorisso/digital-money-house): buyers confirm the payment with their wallet, and each purchase or refund shows up in their wallet activity. Before changing an order, the API reads the payment back from the wallet. An approved payment whose reservation has already expired gets the stock reserved again, or is refunded if the stock is gone.
 - **Security.** Stateless JWT with roles (customer, admin), secrets that must come from the environment with no defaults, per-IP rate limits, and RFC 7807 error responses.
 - **Public sandbox.** Demo logins that need no credentials, and an automatic reset of the demo data every 6 hours.
 - **Documented and tested.** OpenAPI with a Scalar reference, a generated Postman collection, about 150 tests, and PostgreSQL integration tests with Testcontainers.
@@ -38,7 +38,7 @@ With `DEMO_MODE=true` (the default in `.env.example`):
 
 1. `POST /api/auth/demo-login` with `{"role":"CUSTOMER"}` or `{"role":"ADMIN"}` returns a JWT. No credentials needed.
 2. Add products to a cart, then `POST /api/orders?cartId=...&paymentMethod=CARD` to reserve the stock.
-3. `POST /api/orders/{orderId}/payment` returns a Mercado Pago checkout URL. This step needs `MP_ACCESS_TOKEN` (see below).
+3. `POST /api/orders/{orderId}/payment` returns the wallet page where the buyer confirms the payment. This step needs Digital Money House running (see below).
 
 Each customer demo login creates a separate visitor with its own cart and orders, so people trying the demo at the same time never see each other's data. The demo admin is shared: it can manage products and categories, restock, ship and deliver orders, and read sales metrics, but it cannot read or change users. The reset finds the demo catalog by a fixed key, so whatever visitors rename, delete or create is undone.
 
@@ -74,23 +74,34 @@ PENDING ──► PAID ──► SHIPPED ──► DELIVERED
    └──► CANCELLED
 ```
 
-Shipping requires a shipping address and a tracking number. A refund or chargeback from Mercado Pago moves a paid order to `REFUNDED`: before shipping the units return to available, after shipping they stay sold. Timestamps in responses are UTC (ISO 8601 with `Z`).
+Shipping requires a shipping address and a tracking number. An admin refund (`POST /api/admin/orders/{orderId}/refund`) or a refund from the wallet moves a paid order to `REFUNDED`: before shipping the units return to available, after shipping they stay sold. Timestamps in responses are UTC (ISO 8601 with `Z`).
 
 ### Payments
 
-1. Set `MP_ACCESS_TOKEN` to a Mercado Pago **test** token (`TEST-...`).
-2. Expose the API at a public URL (for example with a tunnel) and set `APP_BASE_URL`, so Mercado Pago can send the webhook.
-3. Mercado Pago calls `POST /api/payments/webhook`. The API reads the payment back and updates the order and its stock. A payment that arrives after the reservation expired takes the stock again if it is still there; one that arrives after the customer cancelled the order is refunded. Check the result with `GET /api/orders/{orderId}` and `GET /api/products/{id}`.
+Payments go through [Digital Money House](https://github.com/lautarorisso/digital-money-house). The store is a merchant there, with its own wallet account and its own Keycloak client.
 
-Test cards (Argentina). The cardholder name decides the result:
+```mermaid
+sequenceDiagram
+    participant B as Buyer
+    participant S as eCommerce API
+    participant W as Digital Money House
+    B->>S: POST /api/orders/{id}/payment
+    S->>W: Create payment (client credentials)
+    W-->>S: Payment id and wallet page
+    S-->>B: checkoutUrl
+    B->>W: Confirms with their wallet
+    W->>W: Moves the money to the store account
+    W-)S: Signed webhook with the payment id
+    S->>W: Reads the payment back
+    S->>S: Order PAID, reserved stock sold
+    W-->>B: Back to the store (?order=id&payment=approved)
+```
 
-| Result | Cardholder name | Document | Effect |
-|--------|-----------------|----------|--------|
-| Approved | `APRO` | DNI `12345678` | Order becomes `PAID`, reserved stock becomes sold |
-| Rejected | `OTHE` | DNI `12345678` | Order becomes `CANCELLED`, stock returns |
-| Pending | `CONT` | - | Order stays `PENDING` until the reservation expires |
+1. Start Digital Money House (its README explains how) and set the same secrets on both sides: `DMH_CLIENT_SECRET` here is its `MOSTRADOR_CLIENT_SECRET`, and `DMH_WEBHOOK_SECRET` is its `MOSTRADOR_WEBHOOK_SECRET`.
+2. Locally both projects use port 8080, so run this one on another port: `APP_PORT=8090` and `APP_BASE_URL=http://localhost:8090`. The containers reach each other through `host.docker.internal`.
+3. The wallet calls `POST /api/payments/webhook` with only the payment id, signed with HMAC-SHA256. The API reads the payment back and updates the order and its stock. A payment that arrives after the reservation expired takes the stock again if it is still there; one that arrives after the customer cancelled the order is refunded. If the buyer rejects the payment in the wallet, the order is cancelled and the stock returns.
 
-Card numbers and more cases are in the [Mercado Pago test cards guide](https://www.mercadopago.com.ar/developers/es/docs/checkout-pro/test-cards).
+The admin panel shows the store's wallet balance and its latest sales (`GET /api/admin/wallet/sales`), and can refund a paid order.
 
 ## API overview
 
@@ -104,8 +115,8 @@ The full request and response examples are in Scalar at `/scalar`.
 | Users | `GET /api/users/me`; admin list, get, create, update, soft delete and restore | Authenticated; admin list |
 | Cart | `GET /api/carts/user/{userId}`, add, update and remove items, clear, `PATCH /{id}/recover` | Authenticated |
 | Orders | `POST` (create from cart), `GET` (paginated; filters `status`, `minTotal`, `maxTotal`), `GET /{id}`, `GET /user/{userId}`, `PATCH /{id}/cancel`, `/ship`, `/deliver` | Authenticated; ship is ADMIN |
-| Payments | `POST /api/orders/{orderId}/payment`, `POST /api/payments/webhook` | Authenticated; webhook from Mercado Pago |
-| Admin | `GET /api/admin/metrics` (revenue, orders by status, best sellers, stock) | ADMIN |
+| Payments | `POST /api/orders/{orderId}/payment`, `POST /api/payments/webhook` | Authenticated; webhook from the wallet |
+| Admin | `GET /api/admin/metrics` (revenue, orders by status, best sellers, stock), `GET /api/admin/wallet/sales`, `POST /api/admin/orders/{orderId}/refund` | ADMIN |
 | Health | `GET /health` | Public |
 
 Rate limits are per IP, per minute: login and register 5, demo login 30, order creation 10 and restock 10. Going over returns `429` with `Retry-After`.
@@ -120,10 +131,12 @@ Configuration comes from `.env` (see `.env.example`). Secrets have no default. E
 |----------|----------|---------|-------------|
 | `DB_PASSWORD` | Yes | - | Database password |
 | `JWT_SECRET` | Yes | - | JWT signing key, at least 32 characters |
-| `MP_ACCESS_TOKEN` | For payments | - | Mercado Pago test token. Without it, the payment endpoint returns 503 |
-| `MP_WEBHOOK_SECRET` | No | - | When set, webhook calls must carry a valid `x-signature` |
-| `MP_CURRENCY` | No | `ARS` | Checkout currency |
-| `APP_BASE_URL` | No | `http://localhost:8080` | Public URL of the API, used for webhook and return URLs |
+| `DMH_CLIENT_SECRET` | For payments | - | The store's client secret in Digital Money House. Without it, the payment endpoint returns 503 |
+| `DMH_WEBHOOK_SECRET` | No | - | When set, webhook calls must carry a valid `x-signature` |
+| `DMH_API_URL` | No | `http://host.docker.internal:8080/accounts-service` | Wallet API, through its gateway |
+| `DMH_TOKEN_URL` | No | `http://host.docker.internal:8081/realms/digital-money-house/protocol/openid-connect/token` | Wallet's Keycloak token endpoint |
+| `DMH_CLIENT_ID` | No | `mostrador` | The store's client id in the wallet |
+| `APP_BASE_URL` | No | `http://localhost:8080` | Public URL of the store, used for the way back from the wallet |
 | `DEMO_MODE` | No | `false` (`true` in `.env.example`) | Enables demo logins, demo accounts and the demo catalog |
 | `APP_PORT` | No | `8080` | Host port for the API |
 | `DB_PORT` | No | `5432` | Host port for Postgres (bound to localhost) |
@@ -154,13 +167,13 @@ The test run also exports the OpenAPI document to `target/openapi.json`, which t
 src/main/java/com/lautarorisso/eCommerce_api/
 ├── controller/     REST endpoints
 ├── service/        Business rules: stock, carts, orders
-├── payment/        Mercado Pago gateway, webhook signature, payment flow
+├── payment/        Wallet gateway, webhook signature, payment flow, refunds
 ├── scheduler/      Order expiration (every minute), cart abandonment (every 6 h)
 ├── demo/           Sandbox accounts, catalog, reset job
 ├── security/       JWT, rate limiting, Spring Security configuration
 ├── exceptions/     Error handling (RFC 7807)
 └── ...             DTOs, MapStruct mappers, JPA entities and repositories
-src/main/resources/db/migration/   Flyway migrations V1–V4
+src/main/resources/db/migration/   Flyway migrations V1–V6
 frontend/                          Mostrador storefront (Astro, plain JavaScript and CSS)
 scripts/generate-postman.mjs       Postman collection generator
 ```
@@ -175,13 +188,13 @@ scripts/generate-postman.mjs       Postman collection generator
 | Mapping and validation | MapStruct, Jakarta Bean Validation |
 | API docs | springdoc-openapi, Scalar |
 | Storefront | Astro (static), plain JavaScript and CSS |
-| Payments | Mercado Pago (sandbox) |
+| Payments | Digital Money House (own wallet, Spring Cloud and Keycloak) |
 | Build, tests and delivery | Maven, JUnit, Testcontainers, Docker Compose, GitHub Actions |
 
 ## Known limits
 
 - This is a demo. Prices are placeholders in Argentine pesos, and product images are illustrations.
-- Payments only work against the Mercado Pago sandbox.
+- Payments need a Digital Money House instance. Its money is not real: wallets are funded from test cards.
 - Shipping records an address and a tracking number. There is no carrier integration.
 - The demo data is reset every 6 hours.
 

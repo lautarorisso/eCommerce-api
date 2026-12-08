@@ -558,31 +558,6 @@ button:disabled {
   margin-bottom: 1rem;
 }
 
-.methods {
-  border: 0;
-  padding: 0;
-  margin: 0 0 1rem;
-  font-size: var(--t-sm);
-  display: grid;
-  gap: 0.4rem;
-}
-
-.methods legend {
-  font-weight: 700;
-  margin-bottom: 0.3rem;
-}
-
-.methods label {
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-}
-
-.methods small {
-  display: block;
-  color: var(--ink-soft);
-}
-
 .cart .primary {
   width: 100%;
 }
@@ -668,6 +643,26 @@ button:disabled {
 
 .admin-block {
   margin-bottom: 2rem;
+}
+
+.wallet-balance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+  font-size: var(--t-lg);
+}
+
+.wallet-balance span {
+  font-size: var(--t-sm);
+  color: var(--ink-soft);
+}
+
+.wallet-balance span strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .metrics {
