@@ -133,7 +133,7 @@ public class OpenApiConfig {
       }
       case 503 -> {
         title = "Service Unavailable";
-        detail = "Payments are not configured: set MP_ACCESS_TOKEN";
+        detail = "Payments are not configured: set DMH_CLIENT_SECRET";
       }
       default -> {
         title = "Internal Server Error";

@@ -220,6 +220,27 @@ class PaymentServiceTest {
   }
 
   @Test
+  @DisplayName("admin refund of a paid order: money back to the wallet, order REFUNDED, units available again")
+  void adminRefund_returnsMoneyAndStock() {
+    paymentIs("100", "approved", "30.00");
+    service.processPayment("100");
+
+    service.refundOrder(7L);
+
+    verify(gateway).refund("100");
+    assertEquals(OrderStatus.REFUNDED, order.getStatus());
+    assertEquals("refunded", order.getPaymentStatus());
+    assertEquals(10, product.getStock());
+  }
+
+  @Test
+  @DisplayName("admin refund of an unpaid order is refused and nothing is refunded")
+  void adminRefund_ofPendingOrder_isRefused() {
+    assertThrows(IllegalStateException.class, () -> service.refundOrder(7L));
+    verify(gateway, never()).refund(any());
+  }
+
+  @Test
   @DisplayName("chargeback of a shipped order: order REFUNDED, stock stays sold")
   void chargebackAfterShipping_keepsStockSold() {
     paymentIs("100", "approved", "30.00");
@@ -268,15 +289,15 @@ class PaymentServiceTest {
   }
 
   @Test
-  @DisplayName("checkout for a valid reservation returns the Mercado Pago URLs")
+  @DisplayName("checkout for a valid reservation returns the wallet's payment page")
   void checkout_withValidReservation_createsPreference() {
     when(gateway.createPreference(any())).thenReturn(
-        new PaymentGateway.Preference("pref-1", "https://mp/checkout", "https://mp/sandbox"));
+        new PaymentGateway.Preference("pay-1", "https://wallet/pagar/pay-1"));
 
     var result = service.createCheckout(7L);
 
-    assertEquals("pref-1", result.preferenceId());
-    assertEquals("https://mp/sandbox", result.sandboxCheckoutUrl());
+    assertEquals("pay-1", result.paymentId());
+    assertEquals("https://wallet/pagar/pay-1", result.checkoutUrl());
     assertEquals(3, product.getReservedStock());
   }
 

@@ -75,3 +75,8 @@ L12: Correcciones menores y página de perfil.
 - Limpieza: sin nombres de clase completos dentro del código.
 - Página "Mi perfil" (`#perfil`) con `GET /api/users/me`: muestra solo la cuenta del token, para cliente y admin. Decisión: nadie ve perfiles ajenos desde el frontend, tampoco el admin demo, para no exponer datos de visitantes.
 
+L13: Pagos con Digital Money House en lugar de Mercado Pago.
+- La tienda es un comercio en la billetera propia (repo `digital-money-house`): se autentica con client credentials de Keycloak (`DMH_CLIENT_ID`/`DMH_CLIENT_SECRET`), crea un cobro por pedido y manda al comprador a confirmarlo en la billetera. `DmhGateway` reemplaza a `MercadoPagoGateway`; las reglas de stock, vencimiento y reembolso no cambian.
+- El webhook de la billetera usa el mismo esquema de firma que ya validábamos (`x-signature`, HMAC-SHA256 de id, request-id y ts), ahora con `DMH_WEBHOOK_SECRET`.
+- Nuevo: el admin puede reembolsar un pedido pagado (`POST /api/admin/orders/{id}/refund`) y ve el saldo y las ventas de la cuenta de la tienda (`GET /api/admin/wallet/sales`).
+- El checkout ya no ofrece tarjeta o transferencia: se paga con la billetera y la reserva dura 15 minutos. `paymentMethod` sigue en la API.

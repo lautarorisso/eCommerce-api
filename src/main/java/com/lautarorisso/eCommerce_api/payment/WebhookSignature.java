@@ -7,7 +7,7 @@ import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Verifies the x-signature header Mercado Pago adds to webhooks (HMAC-SHA256 over id, request-id and ts). */
+/** Verifies the x-signature header Digital Money House adds to webhooks (HMAC-SHA256 over id, request-id and ts). */
 public final class WebhookSignature {
 
   private WebhookSignature() {

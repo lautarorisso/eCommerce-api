@@ -6,6 +6,6 @@ public enum CancelReason {
   CUSTOMER,
   /** The stock reservation ran out: a later payment takes the stock again if it is still there. */
   EXPIRED,
-  /** Mercado Pago rejected a payment: the buyer may still pay with another method on the same checkout. */
+  /** The wallet rejected the payment, or the buyer declined it: the stock goes back to available. */
   PAYMENT_FAILED
 }
