@@ -25,6 +25,8 @@ const state = {
   page: 0,
   totalPages: 0,
   view: 'catalog',
+  me: null, // GET /api/users/me
+  deleted: [], // products removed by the admin in this visit, so they can be restored
   filters: { search: '', categoryId: null, minPrice: '', maxPrice: '', inStock: false, sort: '' },
   log: [],
 };
@@ -88,9 +90,14 @@ async function api(method, path, { query, body, auth = true, retry = true } = {}
   if (response.ok) return data;
 
   // The demo accounts survive the 6-hour reset, but a token can expire: log in again once.
+  // An account created by the visitor is not renewed behind their back; they log in again.
   if (response.status === 401 && auth && state.session && retry) {
-    await demoLogin(state.session.role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER', { quiet: true });
-    return api(method, path, { query, body, auth, retry: false });
+    if (isDemoEmail(state.session.email)) {
+      await demoLogin(state.session.role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER', { quiet: true });
+      return api(method, path, { query, body, auth, retry: false });
+    }
+    endSession();
+    throw new ApiError(401, 'Tu sesión venció. Volvé a iniciar sesión o entrá con una cuenta de demo.');
   }
   throw new ApiError(response.status, data?.detail || `La API respondió ${response.status}.`);
 }
@@ -135,16 +142,45 @@ function fail(error) {
 
 // Login ---------------------------------------------------------------------
 
-async function demoLogin(role, { quiet = false } = {}) {
-  const auth = await api('POST', '/api/auth/demo-login', { body: { role }, auth: false });
+const DEMO_EMAILS = ['customer@demo.com', 'admin@demo.com'];
+const isDemoEmail = (email) => DEMO_EMAILS.includes(email);
+
+// Shared by the demo buttons, login and register: all three return the same AuthResponse.
+async function startSession(auth) {
   const session = { token: auth.token, userId: auth.userId, email: auth.email, role: auth.role, cartId: null };
   state.session = session;
-  const cart = await api('GET', `/api/carts/user/${session.userId}`);
+  const [me, cart] = await Promise.all([
+    api('GET', '/api/users/me'),
+    api('GET', `/api/carts/user/${session.userId}`),
+  ]);
+  state.me = me;
   session.cartId = cart.id;
   state.cart = cart;
   storage.write(session);
   renderSession();
   renderCart();
+}
+
+function endSession() {
+  state.session = null;
+  state.me = null;
+  state.cart = null;
+  storage.write(null);
+  renderSession();
+  renderCart();
+  if (state.view !== 'catalog' && state.view !== 'product') showView('catalog');
+}
+
+// Redraws what depends on who is logged in.
+async function afterSessionChange() {
+  if (state.view === 'product' || state.view === 'order') route();
+  else if (state.view === 'orders' || state.view === 'admin') showView(state.view);
+  await loadProducts();
+}
+
+async function demoLogin(role, { quiet = false } = {}) {
+  const auth = await api('POST', '/api/auth/demo-login', { body: { role }, auth: false });
+  await startSession(auth);
   if (!quiet) {
     notify(role === 'ADMIN'
       ? 'Entraste como administrador de prueba. El panel de administración ya está disponible.'
@@ -162,10 +198,90 @@ function renderSession() {
     const active = (button.dataset.role === 'ADMIN' && role === 'ADMIN') || (button.dataset.role === 'CUSTOMER' && role === 'USER');
     button.setAttribute('aria-pressed', String(active));
   });
+  $('#account').textContent = state.session && !isDemoEmail(state.session.email)
+    ? (state.me?.username ?? state.session.email)
+    : 'Cuenta de prueba';
   const adminTab = $('.view-tab[data-view="admin"]');
   adminTab.hidden = role !== 'ADMIN';
   $('.view-tab[data-view="orders"]').textContent = role === 'ADMIN' ? 'Todos los pedidos' : 'Mis pedidos';
   if (role !== 'ADMIN' && state.view === 'admin') showView('catalog');
+}
+
+// Account dialog ------------------------------------------------------------
+// Register and login are real endpoints; the dialog says plainly that the account is a throwaway one.
+
+function openAccount(tab = 'register') {
+  const dialog = $('#account-dialog');
+  renderAccount(tab);
+  if (!dialog.open) dialog.showModal();
+}
+
+function renderAccount(tab) {
+  const body = $('#account-body');
+  if (state.session) {
+    const me = state.me ?? {};
+    const demo = isDemoEmail(state.session.email);
+    body.innerHTML = `
+      <h2 id="account-title">Tu sesión</h2>
+      <dl class="me">
+        <div><dt>Usuario</dt><dd>${escapeHtml(me.username ?? '')}</dd></div>
+        <div><dt>Email</dt><dd>${escapeHtml(me.email ?? state.session.email)}</dd></div>
+        <div><dt>Rol</dt><dd>${state.session.role === 'ADMIN' ? 'Administrador' : 'Cliente'}</dd></div>
+      </dl>
+      <p class="hint">${demo
+        ? 'Es una cuenta de demo compartida: no tiene contraseña y cualquiera puede entrar con ella.'
+        : 'Es una cuenta de prueba que creaste vos. Se borra en el próximo reinicio de la demo, cada 6 horas.'}</p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-logout>Salir</button>
+        <button type="button" class="quiet" data-close>Cerrar</button>
+      </div>`;
+    return;
+  }
+  const register = tab === 'register';
+  body.innerHTML = `
+    <h2 id="account-title">Cuenta de prueba</h2>
+    <p class="hint">No hace falta registrarse: Cliente y Admin entran al instante con cuentas de demo. Esto es para probar el registro y el login de la API. Podés usar un email inventado; la cuenta se borra en el próximo reinicio de la demo, cada 6 horas.</p>
+    <div class="tabs" role="group" aria-label="Elegí una opción">
+      <button type="button" data-tab="register" aria-pressed="${register}">Crear cuenta</button>
+      <button type="button" data-tab="login" aria-pressed="${!register}">Iniciar sesión</button>
+    </div>
+    <form class="form" data-auth="${register ? 'register' : 'login'}">
+      ${register ? '<label>Usuario <input name="username" required minlength="3" maxlength="50" autocomplete="username" /></label>' : ''}
+      <label>Email <input name="email" type="email" required maxlength="100" autocomplete="email" /></label>
+      <label>Contraseña <input name="password" type="password" required ${register ? 'minlength="6"' : ''} maxlength="100" autocomplete="${register ? 'new-password' : 'current-password'}" /></label>
+      ${register ? '<p class="hint">Mínimo 6 caracteres. Se guarda hasheada, pero no uses una contraseña real.</p>' : ''}
+      <div class="dialog-actions">
+        <button type="submit" class="primary">${register ? 'Crear cuenta y entrar' : 'Iniciar sesión'}</button>
+        <button type="button" class="quiet" data-close>Cerrar</button>
+      </div>
+    </form>`;
+}
+
+async function submitAuth(form) {
+  const kind = form.dataset.auth;
+  const data = Object.fromEntries(new FormData(form));
+  const button = $('button[type="submit"]', form);
+  button.disabled = true;
+  try {
+    const auth = await api('POST', `/api/auth/${kind}`, { body: data, auth: false });
+    await startSession(auth);
+    $('#account-dialog').close();
+    notify(kind === 'register'
+      ? `Creaste la cuenta ${state.me?.username ?? ''} y ya entraste. Se borra en el próximo reinicio de la demo.`
+      : `Entraste como ${state.me?.username ?? auth.email}.`, 'ok');
+    await afterSessionChange();
+  } catch (error) {
+    const old = $('.form-error', form);
+    if (old) old.remove();
+    const message = error.status === 401
+      ? 'El email o la contraseña no coinciden.'
+      : error.status === 429
+        ? 'Demasiados intentos seguidos. Esperá un minuto y probá de nuevo.'
+        : error.message;
+    button.insertAdjacentHTML('beforebegin', `<p class="form-error" role="alert">${escapeHtml(message)}</p>`);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 // Catalog -------------------------------------------------------------------
@@ -333,6 +449,7 @@ function renderCart() {
         </li>`).join('')}
     </ul>
     <div class="total"><span>Total</span><span>${formatMoney(state.cart.total)}</span></div>
+    <button type="button" class="quiet clear-cart" data-clear>Vaciar carrito</button>
     <form id="checkout">
       <fieldset class="methods">
         <legend>Cómo vas a pagar</legend>
@@ -342,6 +459,17 @@ function renderCart() {
       <button type="submit" class="primary">Reservar stock y confirmar pedido</button>
     </form>
     <p class="hint">Al confirmar, las unidades pasan de disponibles a reservadas hasta que pagues o venza la reserva.</p>`;
+}
+
+async function clearCart() {
+  try {
+    await api('DELETE', `/api/carts/${state.session.cartId}`);
+    state.cart = await api('GET', `/api/carts/user/${state.session.userId}`);
+    renderCart();
+    notify('Vaciaste el carrito.', 'ok');
+  } catch (error) {
+    fail(error);
+  }
 }
 
 async function checkout(method) {
@@ -402,13 +530,67 @@ function orderHtml(order, asAdmin) {
   return `
     <li class="order" data-status="${order.status}">
       <header>
-        <h3>Pedido ${order.id}${asAdmin ? ` <small>(cliente ${order.userId})</small>` : ''}</h3>
+        <h3><a href="#pedido/${order.id}">Pedido ${order.id}</a>${asAdmin ? ` <small>(cliente ${order.userId})</small>` : ''}</h3>
         <span>${formatMoney(order.totalPrice)}</span>
       </header>
       <ul>${items}</ul>
       <p class="status">${STATUS_TEXT[order.status] ?? order.status}.${payment}</p>
       <div class="actions">${actions}${countdown}</div>
     </li>`;
+}
+
+// Refreshes the order list or the order page, whichever is on screen.
+function refreshOrders() {
+  const match = location.hash.match(/^#pedido\/(\d+)$/);
+  if (state.view === 'order' && match) return showOrder(Number(match[1]));
+  if (state.view === 'admin') return loadAdmin();
+  return loadOrders();
+}
+
+const METHOD_TEXT = { CARD: 'Tarjeta o billetera', TRANSFER: 'Transferencia' };
+const dateTime = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
+
+async function showOrder(id) {
+  showView('order');
+  const box = $('#order');
+  if (!state.session) {
+    box.innerHTML = '<a class="back" href="#">Volver a pedidos</a><p class="empty">Entrá con una cuenta para ver tus pedidos.</p>';
+    return;
+  }
+  box.innerHTML = '<p class="empty">Cargando pedido…</p>';
+  try {
+    const order = await api('GET', `/api/orders/${id}`);
+    if (state.view !== 'order') return;
+    const asAdmin = state.session.role === 'ADMIN';
+    const rows = order.items.map((i) => `
+      <tr>
+        <td><a href="#producto/${i.productId}">${escapeHtml(i.productName)}</a></td>
+        <td class="num">${i.quantity}</td>
+        <td class="num">${formatMoney(i.unitPrice)}</td>
+        <td class="num">${formatMoney(i.subtotal)}</td>
+      </tr>`).join('');
+    box.innerHTML = `
+      <a class="back" href="#">Volver a pedidos</a>
+      <div class="order-page">
+        <h2>Pedido ${order.id}</h2>
+        <dl class="order-facts">
+          <div><dt>Estado</dt><dd>${STATUS_TEXT[order.status] ?? order.status}</dd></div>
+          <div><dt>Pago</dt><dd>${order.paymentStatus ? (PAYMENT_TEXT[order.paymentStatus] ?? order.paymentStatus) : 'Sin intentos de pago'}</dd></div>
+          <div><dt>Medio</dt><dd>${METHOD_TEXT[order.paymentMethod] ?? 'Sin elegir'}</dd></div>
+          <div><dt>Creado</dt><dd>${order.createdAt ? dateTime.format(new Date(order.createdAt)) : ''}</dd></div>
+          ${asAdmin ? `<div><dt>Cliente</dt><dd>${order.userId}</dd></div>` : ''}
+        </dl>
+        <table class="order-items">
+          <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Subtotal</th></tr></thead>
+          <tbody>${rows}</tbody>
+          <tfoot><tr><td colspan="3">Total</td><td class="num">${formatMoney(order.totalPrice)}</td></tr></tfoot>
+        </table>
+        <ol class="orders">${orderHtml(order, asAdmin)}</ol>
+      </div>`;
+    startCountdowns();
+  } catch (error) {
+    box.innerHTML = `<a class="back" href="#">Volver a pedidos</a><p class="empty">${escapeHtml(error.message)}</p>`;
+  }
 }
 
 let countdownTimer;
@@ -444,7 +626,7 @@ async function pay(orderId) {
     } else {
       fail(error);
     }
-    await loadOrders();
+    await refreshOrders();
   }
 }
 
@@ -452,7 +634,7 @@ async function cancel(orderId) {
   try {
     await api('PATCH', `/api/orders/${orderId}/cancel`);
     notify(`Pedido ${orderId} cancelado. Las unidades volvieron a estar disponibles.`, 'ok');
-    await Promise.all([loadOrders(), loadProducts()]);
+    await Promise.all([refreshOrders(), loadProducts()]);
   } catch (error) {
     fail(error);
   }
@@ -468,6 +650,7 @@ async function loadAdmin() {
       api('GET', '/api/orders', { query: { status: 'SHIPPED', size: 20, sort: 'id,desc' } }),
     ]);
     renderMetrics(metrics);
+    loadAdminProducts();
     const orders = [...paid.content, ...shipped.content];
     $('#admin-orders').innerHTML = orders.length
       ? orders.map((order) => orderHtml(order, true)).join('')
@@ -496,12 +679,89 @@ function renderMetrics(m) {
     .join('');
 }
 
+async function loadAdminProducts() {
+  try {
+    const page = await api('GET', '/api/products', { auth: false, query: { size: 100, sort: 'name,asc' } });
+    $('#admin-products').innerHTML = page.content.map((p) => `
+      <li>
+        <form class="admin-product" data-id="${p.id}" data-name="${escapeHtml(p.name)}" data-price="${p.unitPrice}">
+          <label><span class="sr-only">Nombre</span><input name="name" value="${escapeHtml(p.name)}" required maxlength="100" /></label>
+          <label><span class="sr-only">Precio (ARS)</span><input name="unitPrice" type="number" min="0.01" step="0.01" value="${p.unitPrice}" required /></label>
+          <button type="submit" class="secondary">Guardar</button>
+          <span class="stock-now"><strong>${p.stock}</strong> disp.</span>
+          <label><span class="sr-only">Unidades a reponer</span><input name="restock" type="number" min="1" step="1" placeholder="+ unid." /></label>
+          <button type="button" class="secondary" data-restock>Reponer</button>
+          <button type="button" class="quiet" data-delete>Borrar</button>
+        </form>
+      </li>`).join('');
+    renderDeleted();
+  } catch (error) {
+    $('#admin-products').innerHTML = `<li class="empty">${escapeHtml(error.message)}</li>`;
+  }
+}
+
+function renderDeleted() {
+  $('#admin-deleted').innerHTML = state.deleted.length
+    ? `<h3>Borrados en esta visita</h3>
+       <ul class="deleted">${state.deleted.map((p) => `
+         <li><span>${escapeHtml(p.name)}</span> <button type="button" class="secondary" data-restore="${p.id}">Restaurar</button></li>`).join('')}
+       </ul>`
+    : '';
+}
+
+async function adminProductAction(form, action) {
+  const id = Number(form.dataset.id);
+  const name = form.dataset.name;
+  try {
+    if (action === 'save') {
+      const data = Object.fromEntries(new FormData(form));
+      const body = {};
+      if (data.name.trim() !== name) body.name = data.name.trim();
+      if (Number(data.unitPrice) !== Number(form.dataset.price)) body.unitPrice = Number(data.unitPrice);
+      if (!Object.keys(body).length) {
+        notify('No hay cambios para guardar.', 'info');
+        return;
+      }
+      await api('PATCH', `/api/products/${id}`, { body });
+      notify(`Guardaste los cambios de "${body.name ?? name}".`, 'ok');
+    }
+    if (action === 'restock') {
+      const quantity = Number(new FormData(form).get('restock'));
+      if (!quantity || quantity < 1) {
+        notify('Indicá cuántas unidades querés reponer.', 'warn');
+        return;
+      }
+      await api('PATCH', `/api/products/${id}/restock`, { query: { quantity } });
+      notify(`Repusiste ${quantity} unidades de "${name}".`, 'ok');
+    }
+    if (action === 'delete') {
+      await api('DELETE', `/api/products/${id}`);
+      state.deleted.push({ id, name });
+      notify(`Sacaste "${name}" del catálogo. Podés restaurarlo desde esta misma sección.`, 'ok');
+    }
+    await Promise.all([loadAdminProducts(), loadProducts()]);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+async function restoreProduct(id) {
+  try {
+    const product = await api('PATCH', `/api/products/${id}/restore`);
+    state.deleted = state.deleted.filter((p) => p.id !== id);
+    notify(`"${product?.name ?? 'El producto'}" volvió al catálogo.`, 'ok');
+    await Promise.all([loadAdminProducts(), loadProducts()]);
+  } catch (error) {
+    fail(error);
+  }
+}
+
 async function ship(orderId, form) {
   const data = Object.fromEntries(new FormData(form));
   try {
     await api('PATCH', `/api/orders/${orderId}/ship`, { body: data });
     notify(`Pedido ${orderId} despachado.`, 'ok');
-    await loadAdmin();
+    await refreshOrders();
   } catch (error) {
     fail(error);
   }
@@ -511,7 +771,7 @@ async function deliver(orderId) {
   try {
     await api('PATCH', `/api/orders/${orderId}/deliver`);
     notify(`Pedido ${orderId} marcado como entregado.`, 'ok');
-    await loadAdmin();
+    await refreshOrders();
   } catch (error) {
     fail(error);
   }
@@ -535,7 +795,7 @@ async function createProduct(form) {
 
 function showView(view) {
   state.view = view;
-  if (view !== 'product' && location.hash.startsWith('#producto/')) {
+  if (view !== 'product' && view !== 'order' && /^#(producto|pedido)\//.test(location.hash)) {
     history.replaceState(null, '', location.pathname + location.search);
   }
   document.querySelectorAll('.view-tab').forEach((tab) => {
@@ -553,9 +813,12 @@ function showView(view) {
 // The product page lives in the URL (#producto/ID), so back and forward work and a reload keeps it.
 
 function route() {
-  const match = location.hash.match(/^#producto\/(\d+)$/);
-  if (match) showProduct(Number(match[1]));
+  const product = location.hash.match(/^#producto\/(\d+)$/);
+  const order = location.hash.match(/^#pedido\/(\d+)$/);
+  if (product) showProduct(Number(product[1]));
+  else if (order) showOrder(Number(order[1]));
   else if (state.view === 'product') showView('catalog');
+  else if (state.view === 'order') showView('orders');
 }
 
 async function showProduct(id) {
@@ -670,7 +933,42 @@ function bindEvents() {
   });
   window.addEventListener('hashchange', route);
 
+  $('#account').addEventListener('click', () => openAccount());
+  $('#account-dialog').addEventListener('click', (e) => {
+    if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close();
+    const tab = e.target.closest('[data-tab]');
+    if (tab) renderAccount(tab.dataset.tab);
+    if (e.target.closest('[data-logout]')) {
+      e.currentTarget.close();
+      endSession();
+      notify('Saliste de la cuenta.', 'ok');
+    }
+  });
+  $('#account-dialog').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitAuth(e.target);
+  });
+
+  $('#admin-products').addEventListener('submit', (e) => {
+    e.preventDefault();
+    adminProductAction(e.target, 'save');
+  });
+  $('#admin-products').addEventListener('click', (e) => {
+    const form = e.target.closest('.admin-product');
+    if (!form) return;
+    if (e.target.closest('[data-restock]')) adminProductAction(form, 'restock');
+    if (e.target.closest('[data-delete]')) adminProductAction(form, 'delete');
+  });
+  $('#admin-deleted').addEventListener('click', (e) => {
+    const button = e.target.closest('[data-restore]');
+    if (button) restoreProduct(Number(button.dataset.restore));
+  });
+
   $('#cart-body').addEventListener('click', (e) => {
+    if (e.target.closest('[data-clear]')) {
+      clearCart();
+      return;
+    }
     const button = e.target.closest('button[data-qty]');
     if (button) changeQuantity(Number(button.dataset.product), Number(button.dataset.qty));
   });
@@ -683,9 +981,7 @@ function bindEvents() {
 
   document.querySelectorAll('.seg[data-role]').forEach((button) =>
     button.addEventListener('click', () => {
-      demoLogin(button.dataset.role)
-        .then(() => (state.view === 'catalog' ? loadProducts() : showView(state.view)))
-        .catch(fail);
+      demoLogin(button.dataset.role).then(afterSessionChange).catch(fail);
     }));
   document.querySelectorAll('.view-tab').forEach((tab) => tab.addEventListener('click', () => showView(tab.dataset.view)));
 
@@ -697,6 +993,11 @@ function bindEvents() {
     if (target.dataset.deliver) deliver(Number(target.dataset.deliver));
   };
   $('#orders').addEventListener('click', orderActions);
+  $('#order').addEventListener('click', orderActions);
+  $('#order').addEventListener('submit', (e) => {
+    e.preventDefault();
+    ship(Number(e.target.dataset.ship), e.target);
+  });
   $('#admin-orders').addEventListener('click', orderActions);
   $('#admin-orders').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -720,19 +1021,27 @@ async function start() {
 
   if (state.session) {
     try {
-      state.cart = await api('GET', `/api/carts/user/${state.session.userId}`);
-    } catch {
-      state.session = null;
-      storage.write(null);
+      // /users/me confirms the stored token still works and says who is logged in.
+      const [me, cart] = await Promise.all([
+        api('GET', '/api/users/me'),
+        api('GET', `/api/carts/user/${state.session.userId}`),
+      ]);
+      state.me = me;
+      state.cart = cart;
       renderSession();
+    } catch {
+      endSession();
     }
   }
   renderCart();
 
-  // Mercado Pago sends the buyer back here with ?payment=success|failure|pending.
-  const result = new URLSearchParams(location.search).get('payment');
+  // Mercado Pago sends the buyer back here with ?payment=success|failure|pending and appends
+  // external_reference, which is the order id.
+  const params = new URLSearchParams(location.search);
+  const result = params.get('payment');
   if (result) {
-    history.replaceState(null, '', location.pathname);
+    const orderId = params.get('external_reference');
+    history.replaceState(null, '', location.pathname + (orderId ? `#pedido/${orderId}` : ''));
     const messages = {
       success: ['Mercado Pago aprobó el pago. En cuanto llegue el aviso a la API el pedido pasa a pagado y el stock reservado queda vendido.', 'ok'],
       failure: ['Mercado Pago rechazó el pago. Al recibir el aviso, la API cancela el pedido y devuelve el stock.', 'error'],
@@ -740,7 +1049,10 @@ async function start() {
     };
     const [message, tone] = messages[result] ?? messages.pending;
     notify(message, tone, true);
-    if (state.session) showView('orders');
+    if (state.session) {
+      if (orderId) route();
+      else showView('orders');
+    }
   }
 }
 

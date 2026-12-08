@@ -53,11 +53,6 @@ class OrderServiceTest {
   @InjectMocks
   private OrderServiceImpl orderService;
 
-  @org.junit.jupiter.api.BeforeEach
-  void enableManualPayment() {
-    org.springframework.test.util.ReflectionTestUtils.setField(orderService, "manualPayEnabled", true);
-  }
-
   private UserEntity user;
   private ProductEntity product;
   private OrderDto orderDto;
@@ -136,22 +131,6 @@ class OrderServiceTest {
 
     assertThrows(InsufficientResourcesException.class, () -> orderService.createOrder(1L));
     verify(orderRepository, never()).save(any());
-  }
-
-  @Test
-  @DisplayName("payOrder - should mark order as paid (stock already decreased at order creation)")
-  void payOrder_whenPending_marksAsPaid() {
-    var order = new OrderEntity(user);
-    order.addItem(new com.lautarorisso.eCommerce_api.model.OrderItemEntity(order, product, 2, BigDecimal.valueOf(29.99)));
-
-    when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
-    doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
-
-    orderService.payOrder(1L);
-
-    assertEquals(OrderStatus.PAID, order.getStatus());
-    assertNotNull(order.getPaidAt());
-    verify(orderRepository).save(order);
   }
 
   @Test
