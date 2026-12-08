@@ -55,7 +55,7 @@ class PaymentServiceTest {
   @BeforeEach
   void setUp() {
     product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(10), 10);
-    order = new OrderEntity(new UserEntity("john", "john@example.com", "pass", Role.USER));
+    order = new OrderEntity(new UserEntity("john", "john@example.com", "pass", Role.USER), "Calle 123");
     order.addItem(new OrderItemEntity(order, product, 3, BigDecimal.valueOf(10)));
     order.reserveStock(PaymentMethod.CARD);
     ReflectionTestUtils.setField(order, "id", 7L);
@@ -241,11 +241,39 @@ class PaymentServiceTest {
   }
 
   @Test
+  @DisplayName("received return: payment refunded to the wallet, units back to available, order RETURNED")
+  void receivedReturn_refundsAndRestocks() {
+    paymentIs("100", "approved", "30.00");
+    service.processPayment("100");
+    order.markAsShipped();
+    order.markAsDelivered();
+    order.requestReturn(com.lautarorisso.eCommerce_api.enums.ReturnReason.DAMAGED, null, java.time.LocalDateTime.now());
+    order.approveReturn();
+
+    service.completeReturn(7L);
+
+    verify(gateway).refund("100");
+    assertEquals(OrderStatus.RETURNED, order.getStatus());
+    assertEquals("refunded", order.getPaymentStatus());
+    assertEquals(10, product.getStock());
+    assertEquals(0, product.getSoldStock());
+  }
+
+  @Test
+  @DisplayName("a return that is not approved yet cannot be received, and nothing is refunded")
+  void receive_beforeApproval_isRefused() {
+    paymentIs("100", "approved", "30.00");
+    service.processPayment("100");
+    assertThrows(IllegalStateException.class, () -> service.completeReturn(7L));
+    verify(gateway, never()).refund(any());
+  }
+
+  @Test
   @DisplayName("chargeback of a shipped order: order REFUNDED, stock stays sold")
   void chargebackAfterShipping_keepsStockSold() {
     paymentIs("100", "approved", "30.00");
     service.processPayment("100");
-    order.markAsShipped("Calle 123", "TRACK-1");
+    order.markAsShipped();
     paymentIs("100", "charged_back", "30.00");
 
     assertEquals(WebhookResult.REFUNDED, service.processPayment("100"));

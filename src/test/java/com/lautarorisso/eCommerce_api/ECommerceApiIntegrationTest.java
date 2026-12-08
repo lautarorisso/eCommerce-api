@@ -136,7 +136,7 @@ class ECommerceApiIntegrationTest {
 
     mockMvc.perform(post("/api/orders")
             .header("Authorization", "Bearer " + userToken)
-            .param("cartId", String.valueOf(cartId))
+            .param("cartId", String.valueOf(cartId)).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}")
             .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.status").value("PENDING"));
@@ -246,7 +246,7 @@ class ECommerceApiIntegrationTest {
             .param("productId", String.valueOf(productId)).param("quantity", "2"))
         .andExpect(status().isCreated());
     String order = mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + userToken)
-            .param("cartId", String.valueOf(cartId)))
+            .param("cartId", String.valueOf(cartId)).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}"))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.reservationExpiresAt").isNotEmpty())
         .andReturn().getResponse().getContentAsString();
@@ -315,6 +315,59 @@ class ECommerceApiIntegrationTest {
         .andExpect(jsonPath("$.ordersByStatus.PAID.orders").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
         .andExpect(jsonPath("$.topProducts").isArray())
         .andExpect(jsonPath("$.stock.sold").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)));
+  }
+
+  private double revenue(String adminToken) throws Exception {
+    String body = mockMvc.perform(get("/api/admin/metrics").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    return ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.revenue")).doubleValue();
+  }
+
+  @Test
+  @DisplayName("Return: a refund during the return leaves revenue; receiving still refunds (idempotent) and restocks")
+  void returnFlow_refundDuringReturn_andReceive() throws Exception {
+    String adminToken = createAdminAndLogin();
+    long productId = createProduct(adminToken, "ReturnedMouse", 5);
+    String userToken = createUserToken("returner", "returner@example.com");
+    long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
+        .andReturn().getResponse().getContentAsString(), "id");
+    long orderId = orderTwoOf(userToken, userId, productId);
+    org.mockito.Mockito.when(paymentGateway.getPayment("961")).thenReturn(
+        new com.lautarorisso.eCommerce_api.payment.PaymentGateway.GatewayPayment(
+            "961", "approved", String.valueOf(orderId), new java.math.BigDecimal("20.00")));
+    mockMvc.perform(post("/api/payments/webhook").param("type", "payment").param("data.id", "961"))
+        .andExpect(status().isOk());
+    mockMvc.perform(patch("/api/orders/" + orderId + "/ship").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.trackingNumber").value(org.hamcrest.Matchers.startsWith("MOS-")))
+        .andExpect(jsonPath("$.shippingAddress").value("Calle Falsa 123, CABA"));
+    mockMvc.perform(patch("/api/orders/" + orderId + "/deliver").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().is2xxSuccessful());
+    mockMvc.perform(post("/api/orders/" + orderId + "/return").header("Authorization", "Bearer " + userToken)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"DAMAGED\",\"comment\":\"Roto\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RETURN_REQUESTED"));
+    double before = revenue(adminToken);
+
+    // The wallet reports the payment refunded while the return is open (RETURN_REQUESTED).
+    org.mockito.Mockito.when(paymentGateway.getPayment("961")).thenReturn(
+        new com.lautarorisso.eCommerce_api.payment.PaymentGateway.GatewayPayment(
+            "961", "refunded", String.valueOf(orderId), new java.math.BigDecimal("20.00")));
+    mockMvc.perform(post("/api/payments/webhook").param("type", "payment").param("data.id", "961"))
+        .andExpect(status().isOk());
+    org.junit.jupiter.api.Assertions.assertEquals(before - 20.0, revenue(adminToken), 0.001);
+
+    mockMvc.perform(patch("/api/admin/orders/" + orderId + "/return/approve").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RETURN_APPROVED"));
+    org.junit.jupiter.api.Assertions.assertEquals(before - 20.0, revenue(adminToken), 0.001);
+
+    mockMvc.perform(patch("/api/admin/orders/" + orderId + "/return/receive").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("RETURNED"));
+    org.mockito.Mockito.verify(paymentGateway).refund("961");
+    mockMvc.perform(get("/api/products/" + productId)).andExpect(jsonPath("$.stock").value(5));
+    org.junit.jupiter.api.Assertions.assertEquals(before - 20.0, revenue(adminToken), 0.001);
   }
 
   @Test

@@ -37,7 +37,7 @@ docker compose up --build
 With `DEMO_MODE=true` (the default in `.env.example`):
 
 1. `POST /api/auth/demo-login` with `{"role":"CUSTOMER"}` or `{"role":"ADMIN"}` returns a JWT. No credentials needed.
-2. Add products to a cart, then `POST /api/orders?cartId=...&paymentMethod=CARD` to reserve the stock.
+2. Add products to a cart, then `POST /api/orders?cartId=...` with `{"shippingAddress": "..."}` to reserve the stock.
 3. `POST /api/orders/{orderId}/payment` returns the wallet page where the buyer confirms the payment. This step needs Digital Money House running (see below).
 
 Each customer demo login creates a separate visitor with its own cart and orders, so people trying the demo at the same time never see each other's data. The demo admin is shared: it can manage products and categories, restock, ship and deliver orders, and read sales metrics, but it cannot read or change users. The reset finds the demo catalog by a fixed key, so whatever visitors rename, delete or create is undone.
@@ -69,12 +69,17 @@ Each order has a one-way `stockStatus` (`RESERVED` → `COMMITTED` or `RELEASED`
 ### Orders
 
 ```
-PENDING ──► PAID ──► SHIPPED ──► DELIVERED
-   │          └──────────┴───────────┴──► REFUNDED
+PENDING ──► PAID ──► SHIPPED ──► DELIVERED ──► RETURN_REQUESTED ──► RETURN_APPROVED ──► RETURNED
+   │          └──────────┘            ▲                │
+   │               └──► REFUNDED      └─── rejected ───┘
    └──► CANCELLED
 ```
 
-Shipping requires a shipping address and a tracking number. An admin refund (`POST /api/admin/orders/{orderId}/refund`) or a refund from the wallet moves a paid order to `REFUNDED`: before shipping the units return to available, after shipping they stay sold. Timestamps in responses are UTC (ISO 8601 with `Z`).
+The customer gives the shipping address when ordering. Shipping (`PATCH /api/orders/{id}/ship`, admin) generates the tracking number.
+
+**Returns.** Up to 30 days after delivery, the customer can ask once to return an order, with a reason (`POST /api/orders/{id}/return`). The admin approves it, which generates a code to ship the package back, or rejects it with a reason the customer sees. When the package arrives (`PATCH /api/admin/orders/{id}/return/receive`), the whole payment goes back to the buyer's wallet and the units back to available stock, in one transaction: if the wallet refuses the refund, nothing changes.
+
+An admin refund (`POST /api/admin/orders/{orderId}/refund`) or a refund from the wallet moves a paid order to `REFUNDED`: before shipping the units return to available, after shipping they stay sold. Timestamps in responses are UTC (ISO 8601 with `Z`).
 
 ### Payments
 
@@ -114,7 +119,8 @@ The full request and response examples are in Scalar at `/scalar`.
 | Categories | `GET`, `GET /{id}`, `POST`, `PATCH /{id}`, `DELETE /{id}`, `PATCH /{id}/restore` | Reads public, writes ADMIN |
 | Users | `GET /api/users/me`; admin list, get, create, update, soft delete and restore | Authenticated; admin list |
 | Cart | `GET /api/carts/user/{userId}`, add, update and remove items, clear, `PATCH /{id}/recover` | Authenticated |
-| Orders | `POST` (create from cart), `GET` (paginated; filters `status`, `minTotal`, `maxTotal`), `GET /{id}`, `GET /user/{userId}`, `PATCH /{id}/cancel`, `/ship`, `/deliver` | Authenticated; ship is ADMIN |
+| Orders | `POST` (create from cart, with the shipping address), `GET` (paginated; filters `status`, `minTotal`, `maxTotal`), `GET /{id}`, `GET /user/{userId}`, `PATCH /{id}/cancel`, `/ship`, `/deliver`, `POST /{id}/return` | Authenticated; ship and deliver are ADMIN |
+| Returns | `PATCH /api/admin/orders/{id}/return/approve`, `/reject`, `/receive` | ADMIN |
 | Payments | `POST /api/orders/{orderId}/payment`, `POST /api/payments/webhook` | Authenticated; webhook from the wallet |
 | Admin | `GET /api/admin/metrics` (revenue, orders by status, best sellers, stock), `GET /api/admin/wallet/sales`, `POST /api/admin/orders/{orderId}/refund` | ADMIN |
 | Health | `GET /health` | Public |
@@ -173,7 +179,7 @@ src/main/java/com/lautarorisso/eCommerce_api/
 ├── security/       JWT, rate limiting, Spring Security configuration
 ├── exceptions/     Error handling (RFC 7807)
 └── ...             DTOs, MapStruct mappers, JPA entities and repositories
-src/main/resources/db/migration/   Flyway migrations V1–V6
+src/main/resources/db/migration/   Flyway migrations V1–V7
 frontend/                          Mostrador storefront (Astro, plain JavaScript and CSS)
 scripts/generate-postman.mjs       Postman collection generator
 ```
@@ -195,7 +201,7 @@ scripts/generate-postman.mjs       Postman collection generator
 
 - This is a demo. Prices are placeholders in Argentine pesos, and product images are illustrations.
 - Payments need a Digital Money House instance. Its money is not real: wallets are funded from test cards.
-- Shipping records an address and a tracking number. There is no carrier integration.
+- Shipping generates a tracking number, but there is no carrier integration: an admin marks orders as delivered.
 - The demo data is reset every 6 hours.
 
 ## License

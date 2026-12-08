@@ -1,13 +1,10 @@
 package com.lautarorisso.eCommerce_api.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-@Schema(description = "Shipping details required to ship a paid order")
+@Schema(description = "Only for orders placed before customers gave their address")
 public record ShipOrderRequest(
-    @Schema(description = "Shipping address", example = "Calle Falsa 123, Buenos Aires")
-    @NotBlank @Size(max = 500) String shippingAddress,
-    @Schema(description = "Tracking number", example = "TRACK-001")
-    @NotBlank @Size(max = 100) String trackingNumber) {
+    @Schema(description = "Used only if the order has no shipping address", example = "Av. Corrientes 1234, CABA")
+    @Size(max = 500) String shippingAddress) {
 }

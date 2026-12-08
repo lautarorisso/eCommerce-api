@@ -8,13 +8,10 @@ import org.springframework.data.domain.Pageable;
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
+import com.lautarorisso.eCommerce_api.enums.ReturnReason;
 
 public interface OrderService {
-  default OrderDto createOrder(Long cartId) {
-    return createOrder(cartId, PaymentMethod.CARD);
-  }
-
-  OrderDto createOrder(Long cartId, PaymentMethod paymentMethod);
+  OrderDto createOrder(Long cartId, PaymentMethod paymentMethod, String shippingAddress);
 
   Page<OrderDto> getAllOrders(Long userId, OrderStatus status, BigDecimal minTotal, BigDecimal maxTotal,
       Pageable pageable);
@@ -24,8 +21,18 @@ public interface OrderService {
   void cancelOrder(Long orderId);
 
 
-  void shipOrder(Long orderId, String shippingAddress, String trackingNumber);
+  /** Ships to the customer's address with a generated tracking number. */
+  OrderDto shipOrder(Long orderId, String addressIfMissing);
 
   void deliverOrder(Long orderId);
+
+  /** Customer: asks to send a delivered order back. */
+  OrderDto requestReturn(Long orderId, ReturnReason reason, String comment);
+
+  /** Admin: accepts the return and gives the customer a code to send the package back. */
+  OrderDto approveReturn(Long orderId);
+
+  /** Admin: turns the return down. */
+  OrderDto rejectReturn(Long orderId, String reason);
 
 }

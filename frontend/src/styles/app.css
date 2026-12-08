@@ -294,7 +294,10 @@ select {
 .sort select,
 .form input,
 .form select,
-.ship input {
+.address input,
+.return-form input,
+.return-form select,
+.ship-address {
   width: 100%;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
@@ -632,11 +635,72 @@ button:disabled {
   color: var(--ink);
 }
 
-.ship {
+.order[data-status='RETURN_REQUESTED'],
+.order[data-status='RETURN_APPROVED'] { border-left-color: var(--resv); }
+.order[data-status='RETURNED'],
+.order[data-status='REFUNDED'] { border-left-color: var(--sold); }
+
+.order .shipping,
+.order .return-note {
+  margin: 0.35rem 0 0.6rem;
+  font-size: var(--t-sm);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.order .return-note {
+  color: var(--ink);
+}
+
+.ship-address {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.address .hint {
+  margin: 0;
+  font-size: var(--t-xs);
+  color: var(--ink-soft);
+}
+
+.return-form {
   display: grid;
-  grid-template-columns: 1fr 12rem auto;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
   gap: 0.5rem;
+  align-items: end;
   width: 100%;
+  font-size: var(--t-sm);
+}
+
+.return-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* Shipping address in the cart */
+.address fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 0.9rem;
+  display: grid;
+  gap: 0.55rem;
+  font-size: var(--t-sm);
+}
+
+.address legend {
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+
+.address label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.address-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.55rem;
 }
 
 /* Admin ----------------------------------------------------------------- */
@@ -922,7 +986,7 @@ button:disabled {
     padding: 1rem;
   }
 
-  .ship,
+  .return-form,
   .form-row {
     grid-template-columns: 1fr;
   }
@@ -1331,4 +1395,3 @@ button:disabled {
     gap: 0.15rem;
   }
 }
-

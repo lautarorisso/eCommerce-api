@@ -22,7 +22,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SalesMetricsService {
 
-  private static final Set<OrderStatus> PAID_STATUSES = Set.of(OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED);
+  private static final Set<OrderStatus> PAID_STATUSES = Set.of(OrderStatus.PAID, OrderStatus.SHIPPED,
+      OrderStatus.DELIVERED, OrderStatus.RETURN_REQUESTED, OrderStatus.RETURN_APPROVED);
   private static final int LOW_STOCK_THRESHOLD = 5;
 
   private final OrderRepository orderRepository;
@@ -36,19 +37,16 @@ public class SalesMetricsService {
       byStatus.put(status, new SalesMetricsDto.StatusMetric(0, BigDecimal.ZERO));
     }
     long total = 0;
-    long paid = 0;
-    BigDecimal revenue = BigDecimal.ZERO;
     for (Object[] row : orderRepository.summarizeByStatus()) {
       OrderStatus status = (OrderStatus) row[0];
       long count = ((Number) row[1]).longValue();
-      BigDecimal amount = new BigDecimal(row[2].toString());
-      byStatus.put(status, new SalesMetricsDto.StatusMetric(count, amount));
+      byStatus.put(status, new SalesMetricsDto.StatusMetric(count, new BigDecimal(row[2].toString())));
       total += count;
-      if (PAID_STATUSES.contains(status)) {
-        paid += count;
-        revenue = revenue.add(amount);
-      }
     }
+    // Revenue is money the store kept: a payment refunded while a return is still open no longer counts.
+    Object[] collected = orderRepository.summarizeCollected(PAID_STATUSES).get(0);
+    long paid = ((Number) collected[0]).longValue();
+    BigDecimal revenue = new BigDecimal(collected[1].toString());
     BigDecimal average = paid == 0 ? BigDecimal.ZERO : revenue.divide(BigDecimal.valueOf(paid), 2, RoundingMode.HALF_UP);
 
     List<SalesMetricsDto.TopProduct> top = orderItemRepository.topSellingProducts(PAID_STATUSES, PageRequest.of(0, 5)).stream()

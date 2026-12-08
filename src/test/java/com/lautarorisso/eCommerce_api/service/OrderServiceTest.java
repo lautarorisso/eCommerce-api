@@ -18,6 +18,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
+import com.lautarorisso.eCommerce_api.enums.ReturnReason;
+import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
 import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
 import com.lautarorisso.eCommerce_api.exceptions.InvalidOperationException;
 import com.lautarorisso.eCommerce_api.mapper.OrderMapper;
@@ -65,7 +67,7 @@ class OrderServiceTest {
 
     product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100);
 
-    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null, null);
+    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
   }
 
   @Test
@@ -80,7 +82,7 @@ class OrderServiceTest {
     when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     when(orderMapper.toDto(any())).thenReturn(orderDto);
 
-    var result = orderService.createOrder(1L);
+    var result = orderService.createOrder(1L, PaymentMethod.CARD, "Calle Falsa 123");
 
     assertNotNull(result);
     assertEquals(0, cart.getItems().size());
@@ -95,7 +97,7 @@ class OrderServiceTest {
     when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
     doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
 
-    assertThrows(InvalidOperationException.class, () -> orderService.createOrder(1L));
+    assertThrows(InvalidOperationException.class, () -> orderService.createOrder(1L, PaymentMethod.CARD, "Calle Falsa 123"));
     verify(orderRepository, never()).save(any());
   }
 
@@ -114,7 +116,7 @@ class OrderServiceTest {
     when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
     doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
 
-    assertThrows(InvalidOperationException.class, () -> orderService.createOrder(1L));
+    assertThrows(InvalidOperationException.class, () -> orderService.createOrder(1L, PaymentMethod.CARD, "Calle Falsa 123"));
     verify(orderRepository, never()).save(any());
   }
 
@@ -129,23 +131,24 @@ class OrderServiceTest {
     when(cartRepository.findById(1L)).thenReturn(Optional.of(cart));
     doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
 
-    assertThrows(InsufficientResourcesException.class, () -> orderService.createOrder(1L));
+    assertThrows(InsufficientResourcesException.class, () -> orderService.createOrder(1L, PaymentMethod.CARD, "Calle Falsa 123"));
     verify(orderRepository, never()).save(any());
   }
 
   @Test
-  @DisplayName("shipOrder - should ship a paid order and record shipping details and shippedAt")
-  void shipOrder_whenPaid_setsShippingDetails() {
+  @DisplayName("shipOrder - ships to the customer's address with a generated tracking number")
+  void shipOrder_whenPaid_generatesTracking() {
     var order = paidOrder();
 
     when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+    when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     doNothing().when(securityUtils).assertAdmin();
 
-    orderService.shipOrder(1L, "Calle Falsa 123", "TRACK-001");
+    orderService.shipOrder(1L, null);
 
     assertEquals(OrderStatus.SHIPPED, order.getStatus());
     assertEquals("Calle Falsa 123", order.getShippingAddress());
-    assertEquals("TRACK-001", order.getTrackingNumber());
+    assertTrue(order.getTrackingNumber().matches("MOS-[A-Z0-9]{10}"));
     assertNotNull(order.getShippedAt());
     verify(orderRepository).save(order);
   }
@@ -153,47 +156,92 @@ class OrderServiceTest {
   @Test
   @DisplayName("shipOrder - should reject shipping a pending order")
   void shipOrder_whenPending_throwsException() {
-    var order = new OrderEntity(user);
+    var order = new OrderEntity(user, "Calle Falsa 123");
 
     when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
     doNothing().when(securityUtils).assertAdmin();
 
-    assertThrows(IllegalStateException.class,
-        () -> orderService.shipOrder(1L, "Calle Falsa 123", "TRACK-001"));
+    assertThrows(IllegalStateException.class, () -> orderService.shipOrder(1L, null));
     verify(orderRepository, never()).save(any());
   }
 
   @Test
-  @DisplayName("shipOrder - should reject blank shipping address")
-  void shipOrder_withBlankShippingAddress_throwsException() {
-    var order = paidOrder();
+  @DisplayName("an order placed before customers gave their address ships only with one; a given address wins")
+  void shipOrder_olderOrderWithoutAddress() {
+    var older = new OrderEntity(user);
+    older.markAsPaid();
+    assertThrows(IllegalArgumentException.class, older::markAsShipped);
+    older.markAsShipped("Belgrano 455, Rosario");
+    assertEquals("Belgrano 455, Rosario", older.getShippingAddress());
 
-    when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
-    doNothing().when(securityUtils).assertAdmin();
-
-    assertThrows(IllegalArgumentException.class,
-        () -> orderService.shipOrder(1L, "  ", "TRACK-001"));
-    verify(orderRepository, never()).save(any());
+    var current = paidOrder();
+    current.markAsShipped("Otra dirección");
+    assertEquals("Calle Falsa 123", current.getShippingAddress());
   }
 
   @Test
-  @DisplayName("shipOrder - should reject blank tracking number")
-  void shipOrder_withBlankTrackingNumber_throwsException() {
-    var order = paidOrder();
+  @DisplayName("an order needs a shipping address")
+  void order_withBlankAddress_isRejected() {
+    assertThrows(IllegalArgumentException.class, () -> new OrderEntity(user, "  "));
+  }
 
+  @Test
+  @DisplayName("return: requested, approved with a code, received with stock back; one request per order")
+  void returnFlow() {
+    var order = paidOrder();
+    order.markAsShipped();
+    order.markAsDelivered();
     when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+    when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
     doNothing().when(securityUtils).assertAdmin();
 
-    assertThrows(IllegalArgumentException.class,
-        () -> orderService.shipOrder(1L, "Calle Falsa 123", " "));
-    verify(orderRepository, never()).save(any());
+    orderService.requestReturn(1L, ReturnReason.DAMAGED, "Llegó roto");
+    assertEquals(OrderStatus.RETURN_REQUESTED, order.getStatus());
+    assertEquals("Llegó roto", order.getReturnComment());
+
+    orderService.approveReturn(1L);
+    assertEquals(OrderStatus.RETURN_APPROVED, order.getStatus());
+    assertTrue(order.getReturnTrackingNumber().matches("DEV-[A-Z0-9]{10}"));
+
+    order.completeReturn(java.time.LocalDateTime.now());
+    assertEquals(OrderStatus.RETURNED, order.getStatus());
+    assertThrows(IllegalStateException.class, () -> order.requestReturn(ReturnReason.OTHER, null,
+        java.time.LocalDateTime.now()));
+  }
+
+  @Test
+  @DisplayName("return: rejected keeps the order delivered and cannot be asked again; window is 30 days")
+  void returnRejectedAndWindow() {
+    var order = paidOrder();
+    order.markAsShipped();
+    order.markAsDelivered();
+    when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+    when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    doNothing().when(securityUtils).assertOwnerOrAdmin(anyLong());
+    doNothing().when(securityUtils).assertAdmin();
+
+    orderService.requestReturn(1L, ReturnReason.CHANGED_MIND, null);
+    orderService.rejectReturn(1L, "Se usó el producto");
+    assertEquals(OrderStatus.DELIVERED, order.getStatus());
+    assertEquals("Se usó el producto", order.getReturnRejectionReason());
+    assertThrows(IllegalStateException.class, () -> orderService.requestReturn(1L, ReturnReason.OTHER, null));
+
+    var late = paidOrder();
+    late.markAsShipped();
+    late.markAsDelivered();
+    assertThrows(IllegalStateException.class, () -> late.requestReturn(ReturnReason.DAMAGED, null,
+        java.time.LocalDateTime.now().plusDays(31)));
+    var notDelivered = paidOrder();
+    assertThrows(IllegalStateException.class, () -> notDelivered.requestReturn(ReturnReason.DAMAGED, null,
+        java.time.LocalDateTime.now()));
   }
 
   @Test
   @DisplayName("deliverOrder - should deliver a shipped order")
   void deliverOrder_whenShipped_marksAsDelivered() {
     var order = paidOrder();
-    order.markAsShipped("Calle Falsa 123", "TRACK-001");
+    order.markAsShipped();
 
     when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
     doNothing().when(securityUtils).assertAdmin();
@@ -217,7 +265,7 @@ class OrderServiceTest {
   }
 
   private OrderEntity paidOrder() {
-    var order = new OrderEntity(user);
+    var order = new OrderEntity(user, "Calle Falsa 123");
     order.markAsPaid();
     return order;
   }
@@ -265,7 +313,7 @@ class OrderServiceTest {
     when(productRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
     when(orderMapper.toDto(any())).thenReturn(orderDto);
 
-    orderService.createOrder(1L);
+    orderService.createOrder(1L, PaymentMethod.CARD, "Calle Falsa 123");
 
     assertEquals(8, product.getStock());
     verify(productRepository).saveAll(any());

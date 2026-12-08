@@ -209,6 +209,26 @@ public class PaymentService {
     });
   }
 
+  /**
+   * Admin: the returned package arrived. The payment goes back to the buyer's wallet and the units back to
+   * available stock, all or nothing: if the wallet refuses the refund, the order stays RETURN_APPROVED.
+   */
+  public void completeReturn(Long orderId) {
+    tx.executeWithoutResult(status -> {
+      OrderEntity order = orderRepository.findByIdForUpdate(orderId)
+          .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
+      securityUtils.assertAdmin();
+      order.completeReturn(LocalDateTime.now());
+      if (order.getPaymentId() != null) {
+        gateway.refund(order.getPaymentId());
+        order.recordPayment(order.getPaymentId(), "refunded");
+      }
+      saveStock(order);
+      orderRepository.save(order);
+      log.info("Order {} returned and refunded (payment {})", orderId, order.getPaymentId());
+    });
+  }
+
   /** Admin: the store's wallet balance and latest sales. */
   public PaymentGateway.MerchantSales sales() {
     return gateway.sales();
@@ -245,6 +265,8 @@ public class PaymentService {
       order.markAsRefunded();
       saveStock(order);
     }
+    // During a return (RETURN_REQUESTED or RETURN_APPROVED) the status stays, so the package can still be received
+    // and restocked; recording the refund is enough to take the order out of revenue (SalesMetricsService).
     order.recordPayment(paymentId, status);
     orderRepository.save(order);
     return WebhookResult.REFUNDED;
