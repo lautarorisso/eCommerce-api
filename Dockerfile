@@ -9,8 +9,14 @@ FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
 COPY pom.xml .
+# go-offline skips annotation processors (mapstruct-processor), so compiling a one-line stub here pulls them in too.
+# This layer only changes with pom.xml: code changes then build without asking Maven Central for anything.
 RUN \
-    mvn -B -q dependency:go-offline
+    mvn -B -q dependency:go-offline \
+    && mkdir -p src/main/java \
+    && echo 'class DependencyWarmup {}' > src/main/java/DependencyWarmup.java \
+    && mvn -B -q compile \
+    && rm -rf src target
 
 COPY src ./src
 # The storefront is served by the API at "/" (Scalar stays at /scalar).
