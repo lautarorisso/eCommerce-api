@@ -191,11 +191,22 @@ public class OrderEntity {
 
   /** Ships to the address the customer gave, with a tracking number made here. Returns that number. */
   public String markAsShipped() {
+    return markAsShipped(null);
+  }
+
+  /**
+   * Same, for orders placed before customers gave their address: those need {@code addressIfMissing}, which is
+   * ignored when the order already has one (the customer's address wins).
+   */
+  public String markAsShipped(String addressIfMissing) {
     if (status != OrderStatus.PAID) {
       throw new IllegalStateException("Only paid orders can be shipped");
     }
     if (shippingAddress == null || shippingAddress.isBlank()) {
-      throw new IllegalStateException("The order has no shipping address");
+      if (addressIfMissing == null || addressIfMissing.isBlank()) {
+        throw new IllegalArgumentException("Shipping address cannot be empty: this order has none, send one to ship it");
+      }
+      this.shippingAddress = addressIfMissing.trim();
     }
     this.trackingNumber = code("MOS");
     this.shippedAt = LocalDateTime.now();
@@ -224,6 +235,8 @@ public class OrderEntity {
     if (returnRequestedAt != null) {
       throw new IllegalStateException("A return was already requested for this order");
     }
+    // Policy for orders delivered before deliveredAt existed: count the window from shipment. Delivery always comes
+    // after shipment, so this can only shorten the customer's 30 days, never extend them.
     LocalDateTime delivered = deliveredAt != null ? deliveredAt : shippedAt;
     if (delivered != null && now.isAfter(delivered.plus(RETURN_WINDOW))) {
       throw new IllegalStateException("The return window of 30 days after delivery is over");

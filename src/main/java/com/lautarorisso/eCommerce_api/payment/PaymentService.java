@@ -265,6 +265,8 @@ public class PaymentService {
       order.markAsRefunded();
       saveStock(order);
     }
+    // During a return (RETURN_REQUESTED or RETURN_APPROVED) the status stays, so the package can still be received
+    // and restocked; recording the refund is enough to take the order out of revenue (SalesMetricsService).
     order.recordPayment(paymentId, status);
     orderRepository.save(order);
     return WebhookResult.REFUNDED;

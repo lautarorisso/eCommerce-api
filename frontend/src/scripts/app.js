@@ -460,6 +460,7 @@ function renderCart() {
     <form id="checkout" class="address">
       <fieldset>
         <legend>Dirección de envío</legend>
+        <p class="hint">Es una demo: usá una dirección inventada. El admin de prueba la ve, y lo comparten todos los visitantes.</p>
         <label>Calle y número <input name="street" required maxlength="120" autocomplete="address-line1" value="${escapeHtml(savedAddress().street ?? '')}" /></label>
         <div class="address-row">
           <label>Ciudad <input name="city" required maxlength="80" autocomplete="address-level2" value="${escapeHtml(savedAddress().city ?? '')}" /></label>
@@ -483,20 +484,33 @@ async function clearCart() {
   }
 }
 
-const ADDRESS_KEY = 'mostrador.address';
+// The address is remembered per account (another account in this browser starts empty), and the draft lives in
+// memory so re-rendering the cart (quantities, new products) never wipes what the customer is typing.
+const addressKey = () => `mostrador.address.${state.session?.userId}`;
+let addressDraft = null;
+let addressDraftOwner = null;
 
 function savedAddress() {
+  const owner = state.session?.userId;
+  if (addressDraft && addressDraftOwner === owner) return addressDraft;
   try {
-    return JSON.parse(localStorage.getItem(ADDRESS_KEY)) ?? {};
+    addressDraft = JSON.parse(localStorage.getItem(addressKey())) ?? {};
   } catch {
-    return {};
+    addressDraft = {};
   }
+  addressDraftOwner = owner;
+  return addressDraft;
+}
+
+function keepAddressDraft(input) {
+  if (!input.closest('#checkout') || !input.name) return;
+  savedAddress()[input.name] = input.value;
 }
 
 async function checkout(method, form) {
   const address = Object.fromEntries(new FormData(form));
   try {
-    localStorage.setItem(ADDRESS_KEY, JSON.stringify(address));
+    localStorage.setItem(addressKey(), JSON.stringify(address));
   } catch {
     /* not saved: the form is empty next time */
   }
@@ -545,7 +559,10 @@ function orderHtml(order, asAdmin) {
       <button type="button" class="quiet" data-cancel="${order.id}">Cancelar pedido</button>`;
   }
   if (asAdmin && order.status === 'PAID') {
-    actions = `<button type="button" class="primary" data-ship="${order.id}">Despachar</button>`;
+    actions = order.shippingAddress
+      ? `<button type="button" class="primary" data-ship="${order.id}">Despachar</button>`
+      : `<input class="ship-address" data-ship-address="${order.id}" maxlength="500" aria-label="Dirección de envío del pedido ${order.id}" placeholder="Dirección de envío (pedido anterior)" />
+        <button type="button" class="primary" data-ship="${order.id}">Despachar</button>`;
   }
   if (asAdmin && order.status === 'SHIPPED') {
     actions = `<button type="button" class="secondary" data-deliver="${order.id}">Marcar como entregado</button>`;
@@ -866,13 +883,24 @@ async function restoreProduct(id) {
   }
 }
 
-async function ship(orderId) {
+async function ship(orderId, button) {
+  // Orders placed before customers gave their address carry an input for the admin to fill.
+  const addressInput = button.parentElement.querySelector(`[data-ship-address="${orderId}"]`);
+  const address = addressInput?.value.trim();
+  if (addressInput && !address) {
+    addressInput.focus();
+    return notify('Este pedido es anterior a que los clientes cargaran la dirección: escribila para despacharlo.', 'warn');
+  }
+  button.disabled = true;
   try {
-    const order = await api('PATCH', `/api/orders/${orderId}/ship`);
+    const order = await api('PATCH', `/api/orders/${orderId}/ship`, address ? { body: { shippingAddress: address } } : {});
     notify(`Pedido ${orderId} despachado. Seguimiento ${order.trackingNumber}.`, 'ok');
     await refreshOrders();
   } catch (error) {
     fail(error);
+  } finally {
+    // After a successful refresh the button is gone; after a failure it must work again.
+    button.disabled = false;
   }
 }
 
@@ -903,7 +931,8 @@ async function answerReturn(orderId, action) {
       receive: `Pedido ${orderId} devuelto: el dinero volvió a la billetera del cliente y las unidades al stock.`,
     };
     notify(messages[action], 'ok');
-    await refreshOrders();
+    // A received return puts units back on sale: refresh the catalog too, as cancel() does.
+    await (action === 'receive' ? Promise.all([refreshOrders(), loadProducts()]) : refreshOrders());
   } catch (error) {
     fail(error);
   }
@@ -1158,6 +1187,7 @@ function bindEvents() {
     const button = e.target.closest('button[data-qty]');
     if (button) changeQuantity(Number(button.dataset.product), Number(button.dataset.qty));
   });
+  $('#cart-body').addEventListener('input', (e) => keepAddressDraft(e.target));
   $('#cart-body').addEventListener('submit', (e) => {
     e.preventDefault();
     const button = e.target.querySelector('button[type="submit"]');
@@ -1178,7 +1208,7 @@ function bindEvents() {
     if (target.dataset.cancel) cancel(Number(target.dataset.cancel));
     if (target.dataset.deliver) deliver(Number(target.dataset.deliver));
     if (target.dataset.refund) refund(Number(target.dataset.refund));
-    if (target.dataset.ship) { target.disabled = true; ship(Number(target.dataset.ship)); }
+    if (target.dataset.ship) ship(Number(target.dataset.ship), target);
     if (target.dataset.returnOpen) {
       const form = target.parentElement.querySelector(`form[data-return="${target.dataset.returnOpen}"]`);
       form.hidden = false;

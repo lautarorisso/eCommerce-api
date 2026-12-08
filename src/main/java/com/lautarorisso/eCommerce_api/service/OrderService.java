@@ -22,7 +22,7 @@ public interface OrderService {
 
 
   /** Ships to the customer's address with a generated tracking number. */
-  OrderDto shipOrder(Long orderId);
+  OrderDto shipOrder(Long orderId, String addressIfMissing);
 
   void deliverOrder(Long orderId);
 

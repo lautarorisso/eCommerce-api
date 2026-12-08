@@ -144,7 +144,7 @@ class OrderServiceTest {
     when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     doNothing().when(securityUtils).assertAdmin();
 
-    orderService.shipOrder(1L);
+    orderService.shipOrder(1L, null);
 
     assertEquals(OrderStatus.SHIPPED, order.getStatus());
     assertEquals("Calle Falsa 123", order.getShippingAddress());
@@ -161,8 +161,22 @@ class OrderServiceTest {
     when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
     doNothing().when(securityUtils).assertAdmin();
 
-    assertThrows(IllegalStateException.class, () -> orderService.shipOrder(1L));
+    assertThrows(IllegalStateException.class, () -> orderService.shipOrder(1L, null));
     verify(orderRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("an order placed before customers gave their address ships only with one; a given address wins")
+  void shipOrder_olderOrderWithoutAddress() {
+    var older = new OrderEntity(user);
+    older.markAsPaid();
+    assertThrows(IllegalArgumentException.class, older::markAsShipped);
+    older.markAsShipped("Belgrano 455, Rosario");
+    assertEquals("Belgrano 455, Rosario", older.getShippingAddress());
+
+    var current = paidOrder();
+    current.markAsShipped("Otra dirección");
+    assertEquals("Calle Falsa 123", current.getShippingAddress());
   }
 
   @Test

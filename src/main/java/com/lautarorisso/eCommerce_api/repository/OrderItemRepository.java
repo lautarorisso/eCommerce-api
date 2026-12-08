@@ -14,7 +14,9 @@ import com.lautarorisso.eCommerce_api.model.OrderItemEntity;
 public interface OrderItemRepository extends JpaRepository<OrderItemEntity, Long> {
 
   @Query("select i.productName, sum(i.quantity), sum(i.subtotal) from OrderItemEntity i "
-      + "where i.order.status in :statuses group by i.productName order by sum(i.quantity) desc")
+      + "where i.order.status in :statuses "
+      + "and (i.order.paymentStatus is null or i.order.paymentStatus not in ('refunded', 'charged_back')) "
+      + "group by i.productName order by sum(i.quantity) desc")
   List<Object[]> topSellingProducts(@Param("statuses") Collection<OrderStatus> statuses, Pageable pageable);
 
   boolean existsByProductIdAndOrder_StatusNot(Long productId, OrderStatus status);

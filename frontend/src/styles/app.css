@@ -296,7 +296,8 @@ select {
 .form select,
 .address input,
 .return-form input,
-.return-form select {
+.return-form select,
+.ship-address {
   width: 100%;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
@@ -649,6 +650,17 @@ button:disabled {
 
 .order .return-note {
   color: var(--ink);
+}
+
+.ship-address {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.address .hint {
+  margin: 0;
+  font-size: var(--t-xs);
+  color: var(--ink-soft);
 }
 
 .return-form {

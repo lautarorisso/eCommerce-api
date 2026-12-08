@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.lautarorisso.eCommerce_api.dto.request.CreateOrderRequest;
 import com.lautarorisso.eCommerce_api.dto.request.ReturnRequest;
+import com.lautarorisso.eCommerce_api.dto.request.ShipOrderRequest;
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
@@ -106,14 +107,16 @@ public class OrderController {
 
   @PatchMapping("/{orderId}/ship")
   @Operation(summary = "Ship an order (admin)",
-      description = "Marks a PAID order as SHIPPED to the address the customer gave, with a generated tracking number")
+      description = "Marks a PAID order as SHIPPED to the address the customer gave, with a generated tracking number. "
+          + "No body is needed; orders placed before customers gave their address need `{\"shippingAddress\": ...}`")
   @ApiResponses({
       @ApiResponse(responseCode = "200", description = "Order shipped; the response carries the tracking number"),
       @ApiResponse(responseCode = "404", description = "Order not found"),
       @ApiResponse(responseCode = "409", description = "Order cannot be shipped in its current status")
   })
-  public OrderDto shipOrder(@PathVariable Long orderId) {
-    return orderService.shipOrder(orderId);
+  public OrderDto shipOrder(@PathVariable Long orderId,
+      @Valid @RequestBody(required = false) ShipOrderRequest request) {
+    return orderService.shipOrder(orderId, request == null ? null : request.shippingAddress());
   }
 
   @PatchMapping("/{orderId}/deliver")

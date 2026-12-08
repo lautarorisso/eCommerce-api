@@ -120,11 +120,11 @@ public class OrderServiceImpl implements OrderService {
 
   @Transactional
   @Override
-  public OrderDto shipOrder(Long orderId) {
+  public OrderDto shipOrder(Long orderId, String addressIfMissing) {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     securityUtils.assertAdmin();
-    order.markAsShipped();
+    order.markAsShipped(addressIfMissing);
     return orderMapper.toDto(orderRepository.save(order));
   }
 

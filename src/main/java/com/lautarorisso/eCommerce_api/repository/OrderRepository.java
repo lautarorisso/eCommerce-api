@@ -23,6 +23,11 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long>, JpaSp
   @Query("select o.status, count(o), coalesce(sum(o.totalPrice), 0) from OrderEntity o group by o.status")
   List<Object[]> summarizeByStatus();
 
+  /** Count and total of orders in these statuses whose payment was not refunded or charged back. */
+  @Query("select count(o), coalesce(sum(o.totalPrice), 0) from OrderEntity o where o.status in :statuses "
+      + "and (o.paymentStatus is null or o.paymentStatus not in ('refunded', 'charged_back'))")
+  List<Object[]> summarizeCollected(@Param("statuses") java.util.Collection<OrderStatus> statuses);
+
   List<OrderEntity> findByStatusAndStockStatusAndReservationExpiresAtBefore(
       OrderStatus status, StockStatus stockStatus, LocalDateTime threshold);
 
