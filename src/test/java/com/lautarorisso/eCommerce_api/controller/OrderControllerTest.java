@@ -38,15 +38,17 @@ class OrderControllerTest {
   @MockitoBean
   private CustomUserDetailsService userDetailsService;
 
-  private final OrderDto order = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null, null);
+  private final OrderDto order = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
   @Test
   @DisplayName("POST /api/orders - should create order and return 201")
   void createOrder_returns201() throws Exception {
-    when(orderService.createOrder(1L, com.lautarorisso.eCommerce_api.enums.PaymentMethod.CARD)).thenReturn(order);
+    when(orderService.createOrder(1L, com.lautarorisso.eCommerce_api.enums.PaymentMethod.CARD, "Calle Falsa 123")).thenReturn(order);
 
     mockMvc.perform(post("/api/orders")
-            .param("cartId", "1"))
+            .param("cartId", "1")
+            .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+            .content("{\"shippingAddress\":\"Calle Falsa 123\"}"))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.id").value(1));
   }

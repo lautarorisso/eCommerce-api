@@ -154,7 +154,7 @@ class PostgresIntegrationTest {
         start.await();
         return mockMvc.perform(post("/api/orders")
             .header("Authorization", "Bearer " + attempt[1])
-            .param("cartId", attempt[0]))
+            .param("cartId", attempt[0]).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}"))
             .andReturn().getResponse().getStatus();
       }));
     }
@@ -208,7 +208,7 @@ class PostgresIntegrationTest {
 
     long orderId = firstLong(body(mockMvc.perform(post("/api/orders")
         .header("Authorization", "Bearer " + token)
-        .param("cartId", String.valueOf(cartId)))
+        .param("cartId", String.valueOf(cartId).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}")))
         .andExpect(status().isCreated())), "id");
 
     mockMvc.perform(patch("/api/orders/" + orderId + "/cancel")

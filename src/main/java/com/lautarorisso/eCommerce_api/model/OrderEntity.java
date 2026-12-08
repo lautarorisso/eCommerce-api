@@ -1,6 +1,8 @@
 package com.lautarorisso.eCommerce_api.model;
 
 import java.math.BigDecimal;
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,6 +10,7 @@ import java.util.List;
 import com.lautarorisso.eCommerce_api.enums.CancelReason;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
+import com.lautarorisso.eCommerce_api.enums.ReturnReason;
 import com.lautarorisso.eCommerce_api.enums.StockStatus;
 import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
 
@@ -71,6 +74,32 @@ public class OrderEntity {
   @Enumerated(EnumType.STRING)
   @Column(length = 20)
   private CancelReason cancelReason;
+
+  private LocalDateTime deliveredAt;
+  @Enumerated(EnumType.STRING)
+  @Column(length = 30)
+  private ReturnReason returnReason;
+  @Column(length = 500)
+  private String returnComment;
+  private LocalDateTime returnRequestedAt;
+  @Column(length = 40)
+  private String returnTrackingNumber;
+  @Column(length = 300)
+  private String returnRejectionReason;
+  private LocalDateTime returnedAt;
+
+  /** How long after delivery a customer can ask for a return. */
+  public static final Duration RETURN_WINDOW = Duration.ofDays(30);
+  private static final SecureRandom RANDOM = new SecureRandom();
+  private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  public OrderEntity(UserEntity user, String shippingAddress) {
+    this(user);
+    if (shippingAddress == null || shippingAddress.isBlank()) {
+      throw new IllegalArgumentException("Shipping address cannot be empty");
+    }
+    this.shippingAddress = shippingAddress.trim();
+  }
 
   public OrderEntity(UserEntity user) {
     if (user == null) {
@@ -160,20 +189,18 @@ public class OrderEntity {
     this.cancelReason = null;
   }
 
-  public void markAsShipped(String shippingAddress, String trackingNumber) {
+  /** Ships to the address the customer gave, with a tracking number made here. Returns that number. */
+  public String markAsShipped() {
     if (status != OrderStatus.PAID) {
       throw new IllegalStateException("Only paid orders can be shipped");
     }
     if (shippingAddress == null || shippingAddress.isBlank()) {
-      throw new IllegalArgumentException("Shipping address cannot be empty");
+      throw new IllegalStateException("The order has no shipping address");
     }
-    if (trackingNumber == null || trackingNumber.isBlank()) {
-      throw new IllegalArgumentException("Tracking number cannot be empty");
-    }
-    this.shippingAddress = shippingAddress;
-    this.trackingNumber = trackingNumber;
+    this.trackingNumber = code("MOS");
     this.shippedAt = LocalDateTime.now();
     this.status = OrderStatus.SHIPPED;
+    return trackingNumber;
   }
 
   public void markAsDelivered() {
@@ -184,6 +211,75 @@ public class OrderEntity {
       throw new IllegalStateException("Order has no shipped date");
     }
     this.status = OrderStatus.DELIVERED;
+    this.deliveredAt = LocalDateTime.now();
+  }
+
+  // Returns: DELIVERED -> RETURN_REQUESTED -> RETURN_APPROVED -> RETURNED, or back to DELIVERED if rejected.
+
+  /** The customer asks to send the order back. One request per order, within the return window. */
+  public void requestReturn(ReturnReason reason, String comment, LocalDateTime now) {
+    if (status != OrderStatus.DELIVERED) {
+      throw new IllegalStateException("Only delivered orders can be returned");
+    }
+    if (returnRequestedAt != null) {
+      throw new IllegalStateException("A return was already requested for this order");
+    }
+    LocalDateTime delivered = deliveredAt != null ? deliveredAt : shippedAt;
+    if (delivered != null && now.isAfter(delivered.plus(RETURN_WINDOW))) {
+      throw new IllegalStateException("The return window of 30 days after delivery is over");
+    }
+    if (reason == null) {
+      throw new IllegalArgumentException("Return reason cannot be null");
+    }
+    this.returnReason = reason;
+    this.returnComment = comment == null || comment.isBlank() ? null : comment.trim();
+    this.returnRequestedAt = now;
+    this.status = OrderStatus.RETURN_REQUESTED;
+  }
+
+  /** The store accepts the return and gives the customer a code to ship the package back. Returns that code. */
+  public String approveReturn() {
+    if (status != OrderStatus.RETURN_REQUESTED) {
+      throw new IllegalStateException("Only requested returns can be approved");
+    }
+    this.returnTrackingNumber = code("DEV");
+    this.status = OrderStatus.RETURN_APPROVED;
+    return returnTrackingNumber;
+  }
+
+  /** The store turns the return down: the order stays delivered and cannot be returned again. */
+  public void rejectReturn(String reason) {
+    if (status != OrderStatus.RETURN_REQUESTED) {
+      throw new IllegalStateException("Only requested returns can be rejected");
+    }
+    if (reason == null || reason.isBlank()) {
+      throw new IllegalArgumentException("Rejection reason cannot be empty");
+    }
+    this.returnRejectionReason = reason.trim();
+    this.status = OrderStatus.DELIVERED;
+  }
+
+  /** The package is back at the store: its units return to available stock. The caller refunds the payment. */
+  public void completeReturn(LocalDateTime now) {
+    if (status != OrderStatus.RETURN_APPROVED) {
+      throw new IllegalStateException("Only approved returns can be received");
+    }
+    if (stockStatus == StockStatus.COMMITTED) {
+      for (OrderItemEntity item : items) {
+        item.getProduct().returnSold(item.getQuantity());
+      }
+      this.stockStatus = StockStatus.RELEASED;
+    }
+    this.returnedAt = now;
+    this.status = OrderStatus.RETURNED;
+  }
+
+  private static String code(String prefix) {
+    StringBuilder code = new StringBuilder(prefix).append('-');
+    for (int i = 0; i < 10; i++) {
+      code.append(CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length())));
+    }
+    return code.toString();
   }
 
   public void cancel(CancelReason reason) {

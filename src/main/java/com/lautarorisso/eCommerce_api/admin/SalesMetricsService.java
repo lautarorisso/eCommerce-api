@@ -22,7 +22,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SalesMetricsService {
 
-  private static final Set<OrderStatus> PAID_STATUSES = Set.of(OrderStatus.PAID, OrderStatus.SHIPPED, OrderStatus.DELIVERED);
+  private static final Set<OrderStatus> PAID_STATUSES = Set.of(OrderStatus.PAID, OrderStatus.SHIPPED,
+      OrderStatus.DELIVERED, OrderStatus.RETURN_REQUESTED, OrderStatus.RETURN_APPROVED);
   private static final int LOW_STOCK_THRESHOLD = 5;
 
   private final OrderRepository orderRepository;

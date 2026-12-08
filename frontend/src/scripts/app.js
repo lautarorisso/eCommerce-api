@@ -9,6 +9,16 @@ const STATUS_TEXT = {
   DELIVERED: 'Entregado',
   CANCELLED: 'Cancelado',
   REFUNDED: 'Reembolsado',
+  RETURN_REQUESTED: 'Devolución pedida',
+  RETURN_APPROVED: 'Devolución aprobada',
+  RETURNED: 'Devuelto y reembolsado',
+};
+const RETURN_REASONS = {
+  DAMAGED: 'Llegó dañado',
+  WRONG_ITEM: 'No es lo que pedí',
+  NOT_AS_DESCRIBED: 'No es como se describía',
+  CHANGED_MIND: 'Me arrepentí',
+  OTHER: 'Otro motivo',
 };
 const PAYMENT_TEXT = {
   approved: 'Pago aprobado',
@@ -98,8 +108,12 @@ const KNOWN_ERRORS = [
   [/Only pending orders/, () => 'Ese pedido ya no está esperando el pago.'],
   [/Only paid orders can be shipped/, () => 'Solo se pueden despachar pedidos pagados.'],
   [/Only shipped orders can be delivered/, () => 'Solo se pueden entregar pedidos despachados.'],
-  [/Shipping address cannot be empty/, () => 'Falta la dirección de envío.'],
-  [/Tracking number cannot be empty/, () => 'Falta el número de seguimiento.'],
+  [/Shipping address cannot be empty|shippingAddress/, () => 'Falta la dirección de envío.'],
+  [/Only delivered orders can be returned/, () => 'Solo se pueden devolver pedidos entregados.'],
+  [/return was already requested/, () => 'Ya pediste la devolución de este pedido.'],
+  [/return window/, () => 'Pasaron más de 30 días desde la entrega: ya no se puede devolver.'],
+  [/Only requested returns/, () => 'Esa devolución ya no está esperando respuesta.'],
+  [/Only approved returns can be received/, () => 'Primero hay que aprobar la devolución.'],
   [/cannot hold more than (\d+) units/, (m) => `Un producto no puede tener más de ${Number(m[1]).toLocaleString('es-AR')} unidades.`],
   [/Cannot delete product/, () => 'No se puede borrar: el producto está en pedidos activos.'],
   [/already exists/i, () => 'Ya existe uno con ese nombre.'],
@@ -443,7 +457,16 @@ function renderCart() {
     </ul>
     <div class="total"><span>Total</span><span>${formatMoney(state.cart.total)}</span></div>
     <button type="button" class="quiet clear-cart" data-clear>Vaciar carrito</button>
-    <form id="checkout">
+    <form id="checkout" class="address">
+      <fieldset>
+        <legend>Dirección de envío</legend>
+        <label>Calle y número <input name="street" required maxlength="120" autocomplete="address-line1" value="${escapeHtml(savedAddress().street ?? '')}" /></label>
+        <div class="address-row">
+          <label>Ciudad <input name="city" required maxlength="80" autocomplete="address-level2" value="${escapeHtml(savedAddress().city ?? '')}" /></label>
+          <label>Provincia <input name="province" required maxlength="60" autocomplete="address-level1" value="${escapeHtml(savedAddress().province ?? '')}" /></label>
+          <label>Código postal <input name="zip" required maxlength="10" autocomplete="postal-code" value="${escapeHtml(savedAddress().zip ?? '')}" /></label>
+        </div>
+      </fieldset>
       <button type="submit" class="primary">Reservar stock y confirmar pedido</button>
     </form>
     <p class="hint">Pagás con tu billetera Digital Money House. Al confirmar, las unidades quedan reservadas 15 minutos para que hagas el pago.</p>`;
@@ -460,9 +483,29 @@ async function clearCart() {
   }
 }
 
-async function checkout(method) {
+const ADDRESS_KEY = 'mostrador.address';
+
+function savedAddress() {
   try {
-    const order = await api('POST', '/api/orders', { query: { cartId: state.session.cartId, paymentMethod: method } });
+    return JSON.parse(localStorage.getItem(ADDRESS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+async function checkout(method, form) {
+  const address = Object.fromEntries(new FormData(form));
+  try {
+    localStorage.setItem(ADDRESS_KEY, JSON.stringify(address));
+  } catch {
+    /* not saved: the form is empty next time */
+  }
+  const shippingAddress = `${address.street.trim()}, ${address.city.trim()}, ${address.province.trim()} (${address.zip.trim()})`;
+  try {
+    const order = await api('POST', '/api/orders', {
+      query: { cartId: state.session.cartId, paymentMethod: method },
+      body: { shippingAddress },
+    });
     state.cart = await api('GET', `/api/carts/user/${state.session.userId}`);
     renderCart();
     await loadProducts();
@@ -502,18 +545,30 @@ function orderHtml(order, asAdmin) {
       <button type="button" class="quiet" data-cancel="${order.id}">Cancelar pedido</button>`;
   }
   if (asAdmin && order.status === 'PAID') {
-    actions = `
-      <form class="ship" data-ship="${order.id}">
-        <label><span class="sr-only">Dirección de envío</span><input name="shippingAddress" placeholder="Dirección de envío" required /></label>
-        <label><span class="sr-only">Número de seguimiento</span><input name="trackingNumber" placeholder="Número de seguimiento" required /></label>
-        <button type="submit" class="primary">Despachar</button>
-      </form>`;
+    actions = `<button type="button" class="primary" data-ship="${order.id}">Despachar</button>`;
   }
   if (asAdmin && order.status === 'SHIPPED') {
     actions = `<button type="button" class="secondary" data-deliver="${order.id}">Marcar como entregado</button>`;
   }
-  if (asAdmin && ['PAID', 'SHIPPED', 'DELIVERED'].includes(order.status) && order.paymentStatus === 'approved') {
+  if (asAdmin && ['PAID', 'SHIPPED'].includes(order.status) && order.paymentStatus === 'approved') {
     actions += ` <button type="button" class="quiet" data-refund="${order.id}">Reembolsar</button>`;
+  }
+  if (!asAdmin && order.status === 'DELIVERED' && !order.returnRequestedAt && withinReturnWindow(order)) {
+    actions = `<button type="button" class="secondary" data-return-open="${order.id}">Pedir devolución</button>
+      <form class="return-form" data-return="${order.id}" hidden>
+        <label>Motivo <select name="reason" required>
+          ${Object.entries(RETURN_REASONS).map(([value, text]) => `<option value="${value}">${text}</option>`).join('')}
+        </select></label>
+        <label>Detalle (opcional) <input name="comment" maxlength="500" /></label>
+        <button type="submit" class="primary">Enviar pedido de devolución</button>
+      </form>`;
+  }
+  if (asAdmin && order.status === 'RETURN_REQUESTED') {
+    actions = `<button type="button" class="primary" data-return-approve="${order.id}">Aprobar devolución</button>
+      <button type="button" class="quiet" data-return-reject="${order.id}">Rechazar</button>`;
+  }
+  if (asAdmin && order.status === 'RETURN_APPROVED') {
+    actions = `<button type="button" class="primary" data-return-receive="${order.id}">Recibí el paquete: reembolsar</button>`;
   }
   const countdown = order.reservationSecondsLeft != null
     ? `<span class="countdown" data-seconds="${order.reservationSecondsLeft}">Stock reservado por <strong></strong></span>`
@@ -526,8 +581,43 @@ function orderHtml(order, asAdmin) {
       </header>
       <ul>${items}</ul>
       <p class="status">${STATUS_TEXT[order.status] ?? order.status}.${payment}</p>
+      ${shippingHtml(order)}
+      ${returnHtml(order, asAdmin)}
       <div class="actions">${actions}${countdown}</div>
     </li>`;
+}
+
+function withinReturnWindow(order) {
+  const delivered = order.deliveredAt ?? order.shippedAt;
+  return !delivered || Date.now() - new Date(delivered).getTime() <= 30 * 24 * 3600 * 1000;
+}
+
+function shippingHtml(order) {
+  if (!order.shippingAddress) return '';
+  const parts = [`Envío a ${escapeHtml(order.shippingAddress)}`];
+  if (order.trackingNumber) parts.push(`seguimiento <strong>${escapeHtml(order.trackingNumber)}</strong>`);
+  if (order.deliveredAt) parts.push(`entregado el ${dateTime.format(new Date(order.deliveredAt))}`);
+  return `<p class="shipping">${parts.join(' · ')}</p>`;
+}
+
+function returnHtml(order, asAdmin) {
+  if (!order.returnRequestedAt) return '';
+  const reason = RETURN_REASONS[order.returnReason] ?? order.returnReason;
+  const comment = order.returnComment ? `: “${escapeHtml(order.returnComment)}”` : '';
+  const lines = {
+    RETURN_REQUESTED: asAdmin
+      ? `El cliente pidió devolverlo. Motivo: ${reason}${comment}.`
+      : `Pediste la devolución (${reason}). La tienda la está revisando.`,
+    RETURN_APPROVED: asAdmin
+      ? `Esperando el paquete con el código <strong>${escapeHtml(order.returnTrackingNumber)}</strong>.`
+      : `Despachá el paquete con el código <strong>${escapeHtml(order.returnTrackingNumber)}</strong>. Cuando llegue, te devolvemos el dinero a tu billetera.`,
+    RETURNED: `Devuelto el ${order.returnedAt ? dateTime.format(new Date(order.returnedAt)) : ''}: el dinero volvió a la billetera${asAdmin ? ' del cliente' : ''} y las unidades al stock.`,
+  };
+  if (lines[order.status]) return `<p class="return-note">${lines[order.status]}</p>`;
+  if (order.returnRejectionReason) {
+    return `<p class="return-note">La tienda rechazó la devolución: ${escapeHtml(order.returnRejectionReason)}.</p>`;
+  }
+  return '';
 }
 
 // Refreshes the order list or the order page, whichever is on screen.
@@ -636,11 +726,17 @@ async function cancel(orderId) {
 
 async function loadAdmin() {
   try {
-    const [metrics, paid, shipped] = await Promise.all([
+    const [metrics, paid, shipped, requested, approved] = await Promise.all([
       api('GET', '/api/admin/metrics'),
       api('GET', '/api/orders', { query: { status: 'PAID', size: 20, sort: 'id,desc' } }),
       api('GET', '/api/orders', { query: { status: 'SHIPPED', size: 20, sort: 'id,desc' } }),
+      api('GET', '/api/orders', { query: { status: 'RETURN_REQUESTED', size: 20, sort: 'id,desc' } }),
+      api('GET', '/api/orders', { query: { status: 'RETURN_APPROVED', size: 20, sort: 'id,desc' } }),
     ]);
+    const returns = [...requested.content, ...approved.content];
+    $('#admin-returns').innerHTML = returns.length
+      ? returns.map((order) => orderHtml(order, true)).join('')
+      : '<li class="empty">No hay devoluciones pendientes. Cuando un cliente pida devolver un pedido entregado, aparece acá.</li>';
     renderMetrics(metrics);
     loadAdminProducts();
     loadWallet();
@@ -770,11 +866,43 @@ async function restoreProduct(id) {
   }
 }
 
-async function ship(orderId, form) {
+async function ship(orderId) {
+  try {
+    const order = await api('PATCH', `/api/orders/${orderId}/ship`);
+    notify(`Pedido ${orderId} despachado. Seguimiento ${order.trackingNumber}.`, 'ok');
+    await refreshOrders();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+async function requestReturn(orderId, form) {
   const data = Object.fromEntries(new FormData(form));
   try {
-    await api('PATCH', `/api/orders/${orderId}/ship`, { body: data });
-    notify(`Pedido ${orderId} despachado.`, 'ok');
+    await api('POST', `/api/orders/${orderId}/return`, { body: { reason: data.reason, comment: data.comment || null } });
+    notify('Pediste la devolución. Te avisamos acá cuando la tienda responda.', 'ok');
+    await refreshOrders();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+async function answerReturn(orderId, action) {
+  let body;
+  if (action === 'reject') {
+    const reason = prompt('¿Por qué rechazás la devolución? El cliente va a ver este motivo.');
+    if (!reason || !reason.trim()) return;
+    body = { reason: reason.trim() };
+  }
+  if (action === 'receive' && !confirm(`¿Recibiste el paquete del pedido ${orderId}? Se devuelve el dinero a la billetera del cliente y las unidades al stock.`)) return;
+  try {
+    const order = await api('PATCH', `/api/admin/orders/${orderId}/return/${action}`, { body });
+    const messages = {
+      approve: `Devolución aprobada. Código para el cliente: ${order.returnTrackingNumber}.`,
+      reject: 'Rechazaste la devolución.',
+      receive: `Pedido ${orderId} devuelto: el dinero volvió a la billetera del cliente y las unidades al stock.`,
+    };
+    notify(messages[action], 'ok');
     await refreshOrders();
   } catch (error) {
     fail(error);
@@ -1034,7 +1162,7 @@ function bindEvents() {
     e.preventDefault();
     const button = e.target.querySelector('button[type="submit"]');
     button.disabled = true;
-    checkout('CARD').finally(() => (button.disabled = false));
+    checkout('CARD', e.target).finally(() => (button.disabled = false));
   });
 
   document.querySelectorAll('.seg[data-role]').forEach((button) =>
@@ -1050,18 +1178,27 @@ function bindEvents() {
     if (target.dataset.cancel) cancel(Number(target.dataset.cancel));
     if (target.dataset.deliver) deliver(Number(target.dataset.deliver));
     if (target.dataset.refund) refund(Number(target.dataset.refund));
+    if (target.dataset.ship) { target.disabled = true; ship(Number(target.dataset.ship)); }
+    if (target.dataset.returnOpen) {
+      const form = target.parentElement.querySelector(`form[data-return="${target.dataset.returnOpen}"]`);
+      form.hidden = false;
+      target.hidden = true;
+    }
+    if (target.dataset.returnApprove) answerReturn(Number(target.dataset.returnApprove), 'approve');
+    if (target.dataset.returnReject) answerReturn(Number(target.dataset.returnReject), 'reject');
+    if (target.dataset.returnReceive) answerReturn(Number(target.dataset.returnReceive), 'receive');
+  };
+  const returnForms = (e) => {
+    if (!e.target.matches('form[data-return]')) return;
+    e.preventDefault();
+    requestReturn(Number(e.target.dataset.return), e.target);
   };
   $('#orders').addEventListener('click', orderActions);
   $('#order').addEventListener('click', orderActions);
-  $('#order').addEventListener('submit', (e) => {
-    e.preventDefault();
-    ship(Number(e.target.dataset.ship), e.target);
-  });
+  $('#order').addEventListener('submit', returnForms);
+  $('#orders').addEventListener('submit', returnForms);
   $('#admin-orders').addEventListener('click', orderActions);
-  $('#admin-orders').addEventListener('submit', (e) => {
-    e.preventDefault();
-    ship(Number(e.target.dataset.ship), e.target);
-  });
+  $('#admin-returns').addEventListener('click', orderActions);
   $('#new-product').addEventListener('submit', (e) => {
     e.preventDefault();
     createProduct(e.target);

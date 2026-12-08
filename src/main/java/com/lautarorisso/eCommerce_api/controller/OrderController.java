@@ -16,7 +16,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.lautarorisso.eCommerce_api.dto.request.ShipOrderRequest;
+import com.lautarorisso.eCommerce_api.dto.request.CreateOrderRequest;
+import com.lautarorisso.eCommerce_api.dto.request.ReturnRequest;
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
@@ -39,15 +40,16 @@ public class OrderController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  @Operation(summary = "Create an order", description = "Creates an order from a cart, reserves the stock and marks the cart as checked out. The reservation lasts 15 minutes for CARD (card or wallet) and 24 hours for TRANSFER; after that the stock goes back to available")
+  @Operation(summary = "Create an order", description = "Creates an order from a cart, to the shipping address in the body, reserves the stock and marks the cart as checked out. The reservation lasts 15 minutes for CARD (wallet) and 24 hours for TRANSFER; after that the stock goes back to available")
   @ApiResponses({
       @ApiResponse(responseCode = "201", description = "Order created"),
-      @ApiResponse(responseCode = "400", description = "Cart is empty or invalid"),
+      @ApiResponse(responseCode = "400", description = "Cart is empty, or the shipping address is missing"),
       @ApiResponse(responseCode = "404", description = "Cart not found")
   })
   public OrderDto createOrder(@RequestParam Long cartId,
-      @RequestParam(defaultValue = "CARD") PaymentMethod paymentMethod) {
-    return orderService.createOrder(cartId, paymentMethod);
+      @RequestParam(defaultValue = "CARD") PaymentMethod paymentMethod,
+      @Valid @RequestBody CreateOrderRequest request) {
+    return orderService.createOrder(cartId, paymentMethod, request.shippingAddress());
   }
 
   @GetMapping
@@ -103,16 +105,15 @@ public class OrderController {
   }
 
   @PatchMapping("/{orderId}/ship")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  @Operation(summary = "Ship an order", description = "Marks an order as SHIPPED (only if it is PAID and shipping details are provided)")
+  @Operation(summary = "Ship an order (admin)",
+      description = "Marks a PAID order as SHIPPED to the address the customer gave, with a generated tracking number")
   @ApiResponses({
-      @ApiResponse(responseCode = "204", description = "Order shipped"),
-      @ApiResponse(responseCode = "400", description = "Shipping address or tracking number is missing"),
+      @ApiResponse(responseCode = "200", description = "Order shipped; the response carries the tracking number"),
       @ApiResponse(responseCode = "404", description = "Order not found"),
       @ApiResponse(responseCode = "409", description = "Order cannot be shipped in its current status")
   })
-  public void shipOrder(@PathVariable Long orderId, @Valid @RequestBody ShipOrderRequest request) {
-    orderService.shipOrder(orderId, request.shippingAddress(), request.trackingNumber());
+  public OrderDto shipOrder(@PathVariable Long orderId) {
+    return orderService.shipOrder(orderId);
   }
 
   @PatchMapping("/{orderId}/deliver")
@@ -125,5 +126,18 @@ public class OrderController {
   })
   public void deliverOrder(@PathVariable Long orderId) {
     orderService.deliverOrder(orderId);
+  }
+
+  @PostMapping("/{orderId}/return")
+  @Operation(summary = "Ask to return an order",
+      description = "The customer asks to send a DELIVERED order back, up to 30 days after delivery and once per order. "
+          + "The order becomes RETURN_REQUESTED until the store approves or rejects it")
+  @ApiResponses({
+      @ApiResponse(responseCode = "200", description = "Return requested"),
+      @ApiResponse(responseCode = "404", description = "Order not found"),
+      @ApiResponse(responseCode = "409", description = "Not delivered, already requested, or past the 30-day window")
+  })
+  public OrderDto requestReturn(@PathVariable Long orderId, @Valid @RequestBody ReturnRequest request) {
+    return orderService.requestReturn(orderId, request.reason(), request.comment());
   }
 }

@@ -1,6 +1,7 @@
 package com.lautarorisso.eCommerce_api.service.impl;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +16,7 @@ import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.CancelReason;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
+import com.lautarorisso.eCommerce_api.enums.ReturnReason;
 import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
 import com.lautarorisso.eCommerce_api.exceptions.InvalidOperationException;
 import com.lautarorisso.eCommerce_api.exceptions.ResourceNotFoundException;
@@ -45,7 +47,7 @@ public class OrderServiceImpl implements OrderService {
 
   @Transactional
   @Override
-  public OrderDto createOrder(Long cartId, PaymentMethod paymentMethod) {
+  public OrderDto createOrder(Long cartId, PaymentMethod paymentMethod, String shippingAddress) {
     CartEntity cart = cartRepository.findById(cartId).orElseThrow(() -> new ResourceNotFoundException("Cart", cartId));
     assertAccessOrNotFound(cart.getUser().getId(), "Cart", cartId);
     if (!cart.isActive()) {
@@ -54,7 +56,7 @@ public class OrderServiceImpl implements OrderService {
     if (cart.isEmpty()) {
       throw new InvalidOperationException("Cart is empty");
     }
-    OrderEntity order = new OrderEntity(cart.getUser());
+    OrderEntity order = new OrderEntity(cart.getUser(), shippingAddress);
     List<ProductEntity> orderedProducts = new ArrayList<>();
     for (CartItemEntity cartItem : cart.getItems()) {
       ProductEntity product = cartItem.getProduct();
@@ -118,12 +120,12 @@ public class OrderServiceImpl implements OrderService {
 
   @Transactional
   @Override
-  public void shipOrder(Long orderId, String shippingAddress, String trackingNumber) {
+  public OrderDto shipOrder(Long orderId) {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     securityUtils.assertAdmin();
-    order.markAsShipped(shippingAddress, trackingNumber);
-    orderRepository.save(order);
+    order.markAsShipped();
+    return orderMapper.toDto(orderRepository.save(order));
   }
 
   @Transactional
@@ -134,6 +136,36 @@ public class OrderServiceImpl implements OrderService {
     securityUtils.assertAdmin();
     order.markAsDelivered();
     orderRepository.save(order);
+  }
+
+  @Transactional
+  @Override
+  public OrderDto requestReturn(Long orderId, ReturnReason reason, String comment) {
+    OrderEntity order = orderRepository.findById(orderId)
+        .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
+    assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
+    order.requestReturn(reason, comment, LocalDateTime.now());
+    return orderMapper.toDto(orderRepository.save(order));
+  }
+
+  @Transactional
+  @Override
+  public OrderDto approveReturn(Long orderId) {
+    OrderEntity order = orderRepository.findById(orderId)
+        .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
+    securityUtils.assertAdmin();
+    order.approveReturn();
+    return orderMapper.toDto(orderRepository.save(order));
+  }
+
+  @Transactional
+  @Override
+  public OrderDto rejectReturn(Long orderId, String reason) {
+    OrderEntity order = orderRepository.findById(orderId)
+        .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
+    securityUtils.assertAdmin();
+    order.rejectReturn(reason);
+    return orderMapper.toDto(orderRepository.save(order));
   }
 
   private void assertAccessOrNotFound(Long ownerId, String resource, Long id) {
