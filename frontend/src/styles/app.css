@@ -349,7 +349,7 @@ select {
 
 .sw.avail { background: var(--avail); }
 .sw.resv { background: var(--resv); }
-.sw.sold { background: var(--sold); }
+.sw.empty { background: var(--line); }
 
 /* Products -------------------------------------------------------------- */
 
@@ -419,7 +419,7 @@ select {
   height: 0.55rem;
   border-radius: 1px;
   overflow: hidden;
-  background: var(--paper);
+  background: var(--line);
 }
 
 .ledger-bar i {
@@ -430,7 +430,6 @@ select {
 
 .ledger-bar .avail { background: var(--avail); }
 .ledger-bar .resv { background: var(--resv); }
-.ledger-bar .sold { background: var(--sold); }
 
 .ledger-text span {
   display: block;

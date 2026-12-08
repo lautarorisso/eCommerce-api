@@ -84,5 +84,8 @@ L14: Envío y devoluciones.
 - La dirección la da el cliente al crear el pedido (cuerpo `{shippingAddress}`); al despachar, la tienda genera el seguimiento (`MOS-…`). `PATCH /ship` ya no lleva cuerpo y devuelve el pedido.
 - La dirección vive en el perfil (`GET`/`PUT /api/users/me/address`, V8). Los visitantes de la demo ya traen una inventada, el checkout la propone y lo que se escribe ahí queda como la nueva por defecto. El admin despacha con un solo botón: usa la dirección del pedido o, en pedidos viejos sin una, la del perfil del cliente.
 - Línea de tiempo del pedido (creado, pagado, despachado, entregado y los pasos de la devolución) para cliente y admin, con las fechas de cada paso (`paidAt` nuevo en el pedido).
-- Mostrador y la billetera se enlazan: "Mi billetera" (`DMH_WALLET_URL`, expuesta en `GET /api/config`) y "Ir a Mostrador" (`MOSTRADOR_URL` en la billetera), los dos en pestaña nueva.
+- La Tienda y la billetera se enlazan: "Mi billetera" (`DMH_WALLET_URL`, expuesta en `GET /api/config`) y "Ir a la Tienda" (`MOSTRADOR_URL` en la billetera), los dos en pestaña nueva.
 - Devoluciones: el cliente las pide una vez, hasta 30 días después de la entrega, con motivo. El admin aprueba (código `DEV-…`) o rechaza con motivo. Al recibir el paquete se reembolsa todo a la billetera y las unidades vuelven a disponibles, en una transacción. Estados nuevos RETURN_REQUESTED, RETURN_APPROVED y RETURNED (V7). Los ingresos cuentan los pedidos con devolución pendiente, no los devueltos.
+L15: Barra de stock y nombre.
+- La barra muestra solo lo que hay hoy: disponibles (verde) y reservadas (amarillo). Las vendidas quedan en el texto: son un acumulado, y en la barra hacían que un producto repuesto pareciera incompleto.
+- La tienda pasa a llamarse "Tienda" en todo lo visible (antes "Mostrador"). Los identificadores técnicos (cliente `mostrador` de Keycloak, `DMH_CLIENT_ID`, claves de localStorage) no cambian, para no romper configuraciones existentes.
