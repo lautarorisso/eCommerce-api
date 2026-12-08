@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -17,6 +18,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.lautarorisso.eCommerce_api.demo.DemoRestrictionFilter;
+import com.lautarorisso.eCommerce_api.exceptions.Problems;
 
 import lombok.RequiredArgsConstructor;
 
@@ -56,12 +60,12 @@ public class SecurityConfig {
             .requestMatchers("/api/orders/**").authenticated()
             .anyRequest().authenticated())
         .exceptionHandling(ex -> ex
-            .authenticationEntryPoint((req, res, e) -> com.lautarorisso.eCommerce_api.exceptions.Problems.write(
-                req, res, org.springframework.http.HttpStatus.UNAUTHORIZED, "Authentication is required"))
-            .accessDeniedHandler((req, res, e) -> com.lautarorisso.eCommerce_api.exceptions.Problems.write(
-                req, res, org.springframework.http.HttpStatus.FORBIDDEN, "Access denied")))
+            .authenticationEntryPoint((req, res, e) -> Problems.write(req, res, HttpStatus.UNAUTHORIZED,
+                req.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_ATTRIBUTE) instanceof String reason
+                    ? reason : "Authentication is required"))
+            .accessDeniedHandler((req, res, e) -> Problems.write(req, res, HttpStatus.FORBIDDEN, "Access denied")))
         .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
-        .addFilterAfter(new com.lautarorisso.eCommerce_api.demo.DemoRestrictionFilter(demoEnabled), JwtAuthenticationFilter.class)
+        .addFilterAfter(new DemoRestrictionFilter(demoEnabled), JwtAuthenticationFilter.class)
         .addFilterBefore(rateLimitInterceptor, JwtAuthenticationFilter.class)
         .build();
   }

@@ -72,15 +72,16 @@ class JwtAuthenticationFilterTest {
   }
 
   @Test
-  @DisplayName("doFilterInternal - should return 401 when token is invalid")
-  void doFilterInternal_withInvalidToken_returns401() throws ServletException, IOException {
+  @DisplayName("doFilterInternal - an invalid token continues as anonymous and records why")
+  void doFilterInternal_withInvalidToken_continuesAnonymous() throws ServletException, IOException {
     request.addHeader("Authorization", "Bearer bad-token");
     when(jwtService.getClaims("bad-token")).thenThrow(new JwtException("expired"));
 
     jwtFilter.doFilterInternal(request, response, filterChain);
 
-    assertEquals(401, response.getStatus());
-    verify(filterChain, never()).doFilter(any(), any());
+    assertNull(SecurityContextHolder.getContext().getAuthentication());
+    assertEquals("Invalid or expired token", request.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_ATTRIBUTE));
+    verify(filterChain).doFilter(request, response);
   }
 
   @Test
@@ -93,8 +94,8 @@ class JwtAuthenticationFilterTest {
   }
 
   @Test
-  @DisplayName("doFilterInternal - should return 401 when the user no longer exists")
-  void doFilterInternal_withDeletedUser_returns401() throws ServletException, IOException {
+  @DisplayName("doFilterInternal - a token of a deleted user continues as anonymous")
+  void doFilterInternal_withDeletedUser_continuesAnonymous() throws ServletException, IOException {
     request.addHeader("Authorization", "Bearer valid-token");
     Claims claims = mock(Claims.class);
     when(jwtService.getClaims("valid-token")).thenReturn(claims);
@@ -106,9 +107,9 @@ class JwtAuthenticationFilterTest {
 
     jwtFilter.doFilterInternal(request, response, filterChain);
 
-    assertEquals(401, response.getStatus());
     assertNull(SecurityContextHolder.getContext().getAuthentication());
-    verify(filterChain, never()).doFilter(any(), any());
+    assertNotNull(request.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_ATTRIBUTE));
+    verify(filterChain).doFilter(request, response);
   }
 
   @Test

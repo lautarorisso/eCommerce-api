@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.lautarorisso.eCommerce_api.dto.request.ShipOrderRequest;
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
+import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
 import com.lautarorisso.eCommerce_api.service.OrderService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,7 +46,7 @@ public class OrderController {
       @ApiResponse(responseCode = "404", description = "Cart not found")
   })
   public OrderDto createOrder(@RequestParam Long cartId,
-      @RequestParam(defaultValue = "CARD") com.lautarorisso.eCommerce_api.enums.PaymentMethod paymentMethod) {
+      @RequestParam(defaultValue = "CARD") PaymentMethod paymentMethod) {
     return orderService.createOrder(cartId, paymentMethod);
   }
 

@@ -49,7 +49,7 @@ public class OrderServiceImpl implements OrderService {
     CartEntity cart = cartRepository.findById(cartId).orElseThrow(() -> new ResourceNotFoundException("Cart", cartId));
     assertAccessOrNotFound(cart.getUser().getId(), "Cart", cartId);
     if (!cart.isActive()) {
-      throw new InvalidOperationException("Cart is not active");
+      cart.recover(); // abandoned only means inactive; checking out is activity
     }
     if (cart.isEmpty()) {
       throw new InvalidOperationException("Cart is empty");

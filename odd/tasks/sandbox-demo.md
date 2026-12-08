@@ -66,4 +66,12 @@ L11: Correcciones medias de pagos y datos.
 - Mercado Pago: timeouts (5 s conexión, 15 s lectura); errores de red devuelven 502. La consulta del pago y la creación del checkout se hacen fuera de la transacción, así el lock del pedido no espera al proveedor. Los reembolsos siguen dentro: si fallan, se revierte todo y el webhook se reintenta (la clave de idempotencia evita reembolsar dos veces). De paso, la cancelación por reserva vencida al iniciar el pago ya no se revierte.
 - Las fechas de los pedidos se publican en UTC (`Instant`), y el navegador las muestra en hora local.
 - Tope de 1.000.000 de unidades por producto: el restock ya no puede desbordar.
+L12: Correcciones menores y página de perfil.
+- Un token inválido o vencido ya no bloquea endpoints públicos: la petición sigue como anónima y los protegidos responden 401 con el motivo.
+- `FORWARD_HEADERS_STRATEGY` (por defecto `none`): solo detrás de un proxy se confía en `X-Forwarded-For`; así nadie falsea su IP para esquivar el rate limit.
+- `hibernate.default_batch_fetch_size=50`: los listados cargan ítems, productos, categorías y usuarios en lotes en vez de una consulta por fila.
+- Un carrito abandonado se reactiva solo al usarlo (antes quedaba bloqueado hasta llamar a `recover`).
+- El frontend traduce los errores de la API al español; la API sigue respondiendo en inglés.
+- Limpieza: sin nombres de clase completos dentro del código.
+- Página "Mi perfil" (`#perfil`) con `GET /api/users/me`: muestra solo la cuenta del token, para cliente y admin. Decisión: nadie ve perfiles ajenos desde el frontend, tampoco el admin demo, para no exponer datos de visitantes.
 

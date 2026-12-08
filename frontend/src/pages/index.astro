@@ -39,6 +39,7 @@ import '../styles/app.css';
     <button type="button" class="view-tab" data-view="catalog" aria-current="page">Catálogo</button>
     <button type="button" class="view-tab" data-view="orders">Mis pedidos</button>
     <button type="button" class="view-tab" data-view="admin" hidden>Panel de administración</button>
+    <button type="button" class="view-tab" data-view="profile">Mi perfil</button>
     <a class="docs" href="/scalar">Documentación de la API</a>
   </nav>
 
@@ -86,6 +87,10 @@ import '../styles/app.css';
 
       <div data-panel="product" hidden>
         <article id="product" class="product-page" aria-live="polite"></article>
+      </div>
+
+      <div data-panel="profile" hidden>
+        <article id="profile" aria-live="polite"></article>
       </div>
 
       <div data-panel="order" hidden>

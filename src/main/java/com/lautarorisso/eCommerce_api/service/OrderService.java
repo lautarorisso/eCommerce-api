@@ -7,13 +7,14 @@ import org.springframework.data.domain.Pageable;
 
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
+import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
 
 public interface OrderService {
   default OrderDto createOrder(Long cartId) {
-    return createOrder(cartId, com.lautarorisso.eCommerce_api.enums.PaymentMethod.CARD);
+    return createOrder(cartId, PaymentMethod.CARD);
   }
 
-  OrderDto createOrder(Long cartId, com.lautarorisso.eCommerce_api.enums.PaymentMethod paymentMethod);
+  OrderDto createOrder(Long cartId, PaymentMethod paymentMethod);
 
   Page<OrderDto> getAllOrders(Long userId, OrderStatus status, BigDecimal minTotal, BigDecimal maxTotal,
       Pageable pageable);
