@@ -8,6 +8,7 @@ const STATUS_TEXT = {
   SHIPPED: 'Despachado',
   DELIVERED: 'Entregado',
   CANCELLED: 'Cancelado',
+  REFUNDED: 'Reembolsado',
 };
 const PAYMENT_TEXT = {
   approved: 'Pago aprobado',
@@ -16,6 +17,7 @@ const PAYMENT_TEXT = {
   pending: 'Pago pendiente',
   cancelled: 'Pago cancelado',
   refunded: 'Pago devuelto',
+  charged_back: 'Contracargo',
 };
 
 const state = {

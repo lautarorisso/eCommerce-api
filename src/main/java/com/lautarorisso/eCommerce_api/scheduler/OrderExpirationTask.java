@@ -6,6 +6,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.lautarorisso.eCommerce_api.enums.CancelReason;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.StockStatus;
 import com.lautarorisso.eCommerce_api.model.OrderEntity;
@@ -37,7 +38,7 @@ public class OrderExpirationTask {
       if (order.getStatus() != OrderStatus.PENDING || !order.isReservationExpired(LocalDateTime.now())) {
         continue;
       }
-      order.cancel();
+      order.cancel(CancelReason.EXPIRED);
       for (OrderItemEntity item : order.getItems()) {
         productRepository.save(item.getProduct());
       }

@@ -12,6 +12,8 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,7 +42,11 @@ public class MercadoPagoGateway implements PaymentGateway {
     this.accessToken = accessToken;
     this.currency = currency;
     this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-    this.client = RestClient.builder().baseUrl(apiUrl).build();
+    // Bounded waits: a slow provider must not keep request threads (or an order's row lock) busy.
+    SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+    requestFactory.setConnectTimeout(java.time.Duration.ofSeconds(5));
+    requestFactory.setReadTimeout(java.time.Duration.ofSeconds(15));
+    this.client = RestClient.builder().baseUrl(apiUrl).requestFactory(requestFactory).build();
   }
 
   @Override
@@ -109,6 +115,9 @@ public class MercadoPagoGateway implements PaymentGateway {
     } catch (RestClientResponseException e) {
       log.error("Mercado Pago error {}: {}", e.getStatusCode().value(), e.getResponseBodyAsString());
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment provider error (" + e.getStatusCode().value() + ")");
+    } catch (ResourceAccessException e) {
+      log.error("Mercado Pago unreachable: {}", e.getMessage());
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment provider unreachable, try again");
     }
   }
 

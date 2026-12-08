@@ -17,6 +17,16 @@ import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
 
 class StockReservationTest {
 
+  @Test
+  @DisplayName("restock cannot push a product past the stock limit (no integer overflow)")
+  void restock_beyondLimit_isRejected() {
+    ProductEntity big = new ProductEntity("Big", "d", java.math.BigDecimal.ONE, ProductEntity.MAX_STOCK - 5);
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> big.restock(Integer.MAX_VALUE));
+    org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> big.restock(6));
+    big.restock(5);
+    org.junit.jupiter.api.Assertions.assertEquals(ProductEntity.MAX_STOCK, big.getStock());
+  }
+
   private final UserEntity user = new UserEntity("john", "john@example.com", "pass", Role.USER);
 
   private ProductEntity product(int stock) {
@@ -91,7 +101,7 @@ class StockReservationTest {
     var order = order(product, 3);
     order.reserveStock(PaymentMethod.CARD);
 
-    order.cancel();
+    order.cancel(com.lautarorisso.eCommerce_api.enums.CancelReason.CUSTOMER);
     assertFalse(order.releaseStock());
 
     assertEquals(10, product.getStock());
@@ -120,7 +130,7 @@ class StockReservationTest {
     var product = product(10);
     var order = order(product, 3);
     order.reserveStock(PaymentMethod.CARD);
-    order.cancel();
+    order.cancel(com.lautarorisso.eCommerce_api.enums.CancelReason.CUSTOMER);
 
     order.reopenForLatePayment();
     order.markAsPaid();
@@ -136,7 +146,7 @@ class StockReservationTest {
     var product = product(3);
     var order = order(product, 3);
     order.reserveStock(PaymentMethod.CARD);
-    order.cancel();
+    order.cancel(com.lautarorisso.eCommerce_api.enums.CancelReason.CUSTOMER);
     product.reserve(3); // another customer took it
 
     assertThrows(InsufficientResourcesException.class, order::reopenForLatePayment);

@@ -1,7 +1,7 @@
 package com.lautarorisso.eCommerce_api.dto.response;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
@@ -23,8 +23,8 @@ public record OrderDto(
     @Schema(description = "Order status", example = "PENDING")
     OrderStatus status,
 
-    @Schema(description = "Order creation timestamp")
-    LocalDateTime createdAt,
+    @Schema(description = "Order creation time, in UTC", example = "2026-12-07T18:00:00Z")
+    Instant createdAt,
 
     @Schema(description = "User ID who placed the order", example = "1")
     Long userId,
@@ -32,8 +32,8 @@ public record OrderDto(
     @Schema(description = "How the customer pays; decides the reservation window", example = "CARD")
     PaymentMethod paymentMethod,
 
-    @Schema(description = "Until when the stock stays reserved while the order is unpaid", example = "2026-12-07T15:15:00")
-    LocalDateTime reservationExpiresAt,
+    @Schema(description = "Until when the stock stays reserved while the order is unpaid, in UTC", example = "2026-12-07T18:15:00Z")
+    Instant reservationExpiresAt,
 
     @Schema(description = "Seconds left before the reservation expires (0 when expired, null when nothing is reserved). "
         + "Independent of time zones", example = "840")
