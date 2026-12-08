@@ -288,8 +288,11 @@ class ECommerceApiIntegrationTest {
     long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
         .andReturn().getResponse().getContentAsString(), "id");
     long orderId = orderTwoOf(userToken, userId, productId);
-    mockMvc.perform(patch("/api/orders/" + orderId + "/pay").header("Authorization", "Bearer " + userToken))
-        .andExpect(status().isNoContent());
+    org.mockito.Mockito.when(paymentGateway.getPayment("950")).thenReturn(
+        new com.lautarorisso.eCommerce_api.payment.PaymentGateway.GatewayPayment(
+            "950", "approved", String.valueOf(orderId), new java.math.BigDecimal("20.00")));
+    mockMvc.perform(post("/api/payments/webhook").param("type", "payment").param("data.id", "950"))
+        .andExpect(status().isOk());
 
     mockMvc.perform(get("/api/admin/metrics").header("Authorization", "Bearer " + userToken))
         .andExpect(status().isForbidden());

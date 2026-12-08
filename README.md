@@ -77,7 +77,6 @@ Configuration comes from `.env` (see `.env.example`). **Secrets are required and
 | `MP_WEBHOOK_SECRET` | No | - | Secret of the Mercado Pago webhook; when set, notifications must carry a valid `x-signature` |
 | `MP_CURRENCY` | No | `ARS` | Currency of the checkout (must match your test account country) |
 | `APP_BASE_URL` | No | `http://localhost:8080` | Public URL of the API, used for the webhook and return URLs. Mercado Pago can only call a public URL (use a tunnel such as ngrok in local) |
-| `PAYMENTS_MANUAL` | No | `false` | Enables `PATCH /api/orders/{id}/pay`, which marks an order as paid without charging (development only) |
 
 ## Storefront
 
@@ -236,7 +235,6 @@ Authorization: Bearer <token>
 | `GET` | `/api/orders/user/{userId}` | List user orders (paginated) | Authenticated |
 | `GET` | `/api/orders/{orderId}` | Get order by ID | Authenticated |
 | `PATCH` | `/api/orders/{orderId}/cancel` | Cancel order (PENDING only; restores stock) | Authenticated |
-| `PATCH` | `/api/orders/{orderId}/pay` | Pay order (PENDING only; simulated, no payment provider) | Authenticated |
 | `PATCH` | `/api/orders/{orderId}/ship` | Ship order (PAID only; JSON body with `shippingAddress` and `trackingNumber`) | ADMIN |
 | `PATCH` | `/api/orders/{orderId}/deliver` | Deliver order (SHIPPED only) | Authenticated |
 

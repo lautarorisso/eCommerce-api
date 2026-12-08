@@ -42,9 +42,6 @@ public class OrderServiceImpl implements OrderService {
   private final OrderMapper orderMapper;
   private final SecurityUtils securityUtils;
 
-  @org.springframework.beans.factory.annotation.Value("${payments.manual-enabled:false}")
-  private boolean manualPayEnabled;
-
   @Transactional
   @Override
   public OrderDto createOrder(Long cartId, PaymentMethod paymentMethod) {
@@ -115,20 +112,6 @@ public class OrderServiceImpl implements OrderService {
     order.cancel();
     List<ProductEntity> products = order.getItems().stream().map(OrderItemEntity::getProduct).distinct().toList();
     productRepository.saveAll(products);
-    orderRepository.save(order);
-  }
-
-  @Transactional
-  @Override
-  public void payOrder(Long orderId) {
-    OrderEntity order = orderRepository.findById(orderId)
-        .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
-    assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
-    if (!manualPayEnabled) {
-      throw new InvalidOperationException(
-          "Manual payment is disabled. Use POST /api/orders/{orderId}/payment to pay with Mercado Pago");
-    }
-    order.markAsPaid();
     orderRepository.save(order);
   }
 
