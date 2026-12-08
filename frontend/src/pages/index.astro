@@ -31,6 +31,7 @@ import '../styles/app.css';
       <span class="who-label">Entrar como</span>
       <button type="button" class="seg" data-role="CUSTOMER" aria-pressed="false">Cliente</button>
       <button type="button" class="seg" data-role="ADMIN" aria-pressed="false">Admin</button>
+      <button type="button" id="account" class="account">Cuenta de prueba</button>
     </div>
     <button type="button" id="theme" class="seg theme-toggle" aria-pressed="false">Modo oscuro</button>
   </header>
@@ -43,6 +44,10 @@ import '../styles/app.css';
   </nav>
 
   <div id="notice" class="notice" role="status" hidden></div>
+
+  <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title">
+    <div id="account-body"></div>
+  </dialog>
 
   <main class="layout" data-view="catalog">
     <aside class="filters" aria-label="Filtros">
@@ -88,6 +93,10 @@ import '../styles/app.css';
         <article id="product" class="product-page" aria-live="polite"></article>
       </div>
 
+      <div data-panel="order" hidden>
+        <article id="order" aria-live="polite"></article>
+      </div>
+
       <div data-panel="orders" hidden>
         <ol id="orders" class="orders"></ol>
       </div>
@@ -100,6 +109,12 @@ import '../styles/app.css';
         <section class="admin-block">
           <h2>Pedidos para despachar</h2>
           <ol id="admin-orders" class="orders"></ol>
+        </section>
+        <section class="admin-block">
+          <h2>Productos</h2>
+          <p class="hint">Cambiá nombre o precio, reponé stock o sacá un producto del catálogo. Todo vuelve a su estado original en el próximo reinicio de la demo.</p>
+          <ol id="admin-products" class="admin-products"></ol>
+          <div id="admin-deleted"></div>
         </section>
         <section class="admin-block">
           <h2>Nuevo producto</h2>

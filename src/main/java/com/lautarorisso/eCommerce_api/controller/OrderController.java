@@ -101,18 +101,6 @@ public class OrderController {
     orderService.cancelOrder(orderId);
   }
 
-  @PatchMapping("/{orderId}/pay")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  @Operation(summary = "Pay an order", description = "Marks an order as PAID without charging (only if it is PENDING). Disabled unless PAYMENTS_MANUAL=true; use POST /api/orders/{orderId}/payment for the Mercado Pago flow")
-  @ApiResponses({
-      @ApiResponse(responseCode = "204", description = "Order paid"),
-      @ApiResponse(responseCode = "400", description = "Order cannot be paid in its current status"),
-      @ApiResponse(responseCode = "404", description = "Order not found")
-  })
-  public void payOrder(@PathVariable Long orderId) {
-    orderService.payOrder(orderId);
-  }
-
   @PatchMapping("/{orderId}/ship")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   @Operation(summary = "Ship an order", description = "Marks an order as SHIPPED (only if it is PAID and shipping details are provided)")

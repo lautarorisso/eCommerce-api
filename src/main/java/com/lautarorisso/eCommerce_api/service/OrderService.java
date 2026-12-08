@@ -22,7 +22,6 @@ public interface OrderService {
 
   void cancelOrder(Long orderId);
 
-  void payOrder(Long orderId);
 
   void shipOrder(Long orderId, String shippingAddress, String trackingNumber);
 

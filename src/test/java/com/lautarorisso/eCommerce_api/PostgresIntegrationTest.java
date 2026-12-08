@@ -35,8 +35,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {
     "JWT_SECRET=${random.value}${random.value}",
-    "DB_PASSWORD=${random.value}",
-    "payments.manual-enabled=true"
+    "DB_PASSWORD=${random.value}"
 })
 @AutoConfigureMockMvc
 class PostgresIntegrationTest {
