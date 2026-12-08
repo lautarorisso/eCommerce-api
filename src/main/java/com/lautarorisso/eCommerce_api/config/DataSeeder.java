@@ -28,8 +28,8 @@ public class DataSeeder implements CommandLineRunner {
       return;
     }
     List<String> defaultCategories = List.of(
-        "Electronics", "Clothing", "Books", "Home & Garden",
-        "Sports", "Food & Drinks", "Toys", "Health & Beauty");
+        "Electrónica", "Ropa", "Libros", "Hogar y jardín",
+        "Deportes", "Comidas y bebidas", "Juguetes", "Salud y belleza");
     categoryRepository.saveAll(defaultCategories.stream()
         .map(CategoryEntity::new)
         .toList());

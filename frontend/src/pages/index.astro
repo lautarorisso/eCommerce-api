@@ -8,6 +8,13 @@ import '../styles/app.css';
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mostrador, tienda de prueba de eCommerce API</title>
   <meta name="description" content="Tienda de prueba para recorrer la eCommerce API: catálogo, carrito, reserva de stock y pagos de prueba con Mercado Pago." />
+  <script is:inline>
+    // Applied before the first paint so the page never flashes the wrong theme.
+    try {
+      var saved = localStorage.getItem('mostrador.theme');
+      document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    } catch (e) {}
+  </script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,7 +32,7 @@ import '../styles/app.css';
       <button type="button" class="seg" data-role="CUSTOMER" aria-pressed="false">Cliente</button>
       <button type="button" class="seg" data-role="ADMIN" aria-pressed="false">Admin</button>
     </div>
-    <a class="cart-link" href="#cart">Carrito <span id="cart-count">0</span></a>
+    <button type="button" id="theme" class="seg theme-toggle" aria-pressed="false">Modo oscuro</button>
   </header>
 
   <nav class="views" aria-label="Secciones">
@@ -96,7 +103,7 @@ import '../styles/app.css';
             <label>Nombre <input name="name" required maxlength="255" /></label>
             <label>Descripción <input name="description" required maxlength="500" /></label>
             <div class="form-row">
-              <label>Precio <input name="unitPrice" type="number" min="0.01" step="0.01" required /></label>
+              <label>Precio (ARS) <input name="unitPrice" type="number" min="0.01" step="0.01" required /></label>
               <label>Stock inicial <input name="stock" type="number" min="0" step="1" required /></label>
               <label>Categoría <select name="categoryId" id="new-product-category"></select></label>
             </div>

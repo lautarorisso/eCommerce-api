@@ -30,7 +30,7 @@ const state = {
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
-const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
+const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const formatMoney = (value) => money.format(Number(value ?? 0));
 const escapeHtml = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -299,7 +299,6 @@ async function changeQuantity(productId, quantity) {
 function renderCart() {
   const body = $('#cart-body');
   const items = state.cart?.items ?? [];
-  $('#cart-count').textContent = items.reduce((sum, item) => sum + item.quantity, 0);
 
   if (!state.session || state.session.role === 'ADMIN') {
     body.innerHTML = state.session
@@ -539,6 +538,28 @@ function showView(view) {
   if (view === 'admin') loadAdmin();
 }
 
+// Theme ---------------------------------------------------------------------
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const button = $('#theme');
+  button.textContent = theme === 'dark' ? 'Modo claro' : 'Modo oscuro';
+  button.setAttribute('aria-pressed', String(theme === 'dark'));
+}
+
+function initTheme() {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+  $('#theme').addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    try {
+      localStorage.setItem('mostrador.theme', next);
+    } catch {
+      /* storage unavailable: the choice lasts until reload */
+    }
+  });
+}
+
 // Events --------------------------------------------------------------------
 
 function debounce(fn, ms) {
@@ -622,6 +643,7 @@ function bindEvents() {
 // Start ---------------------------------------------------------------------
 
 async function start() {
+  initTheme();
   bindEvents();
   state.session = storage.read();
   renderSession();
