@@ -14,5 +14,6 @@ public interface ProductMapper {
   ProductDto toDto(ProductEntity product);
 
   @Mapping(target = "category", ignore = true)
+  @Mapping(target = "imageUrl", ignore = true)
   ProductEntity toEntity(CreateProductRequest request);
 }
