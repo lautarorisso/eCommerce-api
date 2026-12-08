@@ -82,6 +82,9 @@ public class ProductEntity {
     if (stock == null || stock < 0) {
       throw new IllegalArgumentException("Stock cannot be negative");
     }
+    if (stock > MAX_STOCK) {
+      throw new IllegalArgumentException("A product cannot hold more than " + MAX_STOCK + " units");
+    }
     this.name = name;
     this.description = description;
     this.unitPrice = unitPrice;
@@ -116,10 +119,28 @@ public class ProductEntity {
     this.unitPrice = newPrice;
   }
 
+  /** Upper bound for the units of one product, so a restock can never overflow. */
+  public static final int MAX_STOCK = 1_000_000;
+
   public void restock(int quantity) {
     if (quantity <= 0) {
       throw new IllegalArgumentException("Quantity must be positive");
     }
+    if ((long) this.stock + this.reservedStock + quantity > MAX_STOCK) {
+      throw new IllegalArgumentException("A product cannot hold more than " + MAX_STOCK + " units");
+    }
+    this.stock += quantity;
+  }
+
+  /** sold -> available (refund before shipping). */
+  public void returnSold(int quantity) {
+    if (quantity <= 0) {
+      throw new IllegalArgumentException("Quantity must be positive");
+    }
+    if (this.soldStock < quantity) {
+      throw new IllegalStateException("Sold stock is lower than the quantity to return for product: " + this.name);
+    }
+    this.soldStock -= quantity;
     this.stock += quantity;
   }
 

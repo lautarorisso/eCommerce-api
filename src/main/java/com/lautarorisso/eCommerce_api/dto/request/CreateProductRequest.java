@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,7 +22,7 @@ public record CreateProductRequest(
     @NotNull @DecimalMin("0.01") BigDecimal unitPrice,
 
     @Schema(description = "Initial stock quantity", example = "100")
-    @NotNull @Min(0) Integer stock,
+    @NotNull @Min(0) @Max(1_000_000) Integer stock,
 
     @Schema(description = "Category ID", example = "1")
     @NotNull Long categoryId) {

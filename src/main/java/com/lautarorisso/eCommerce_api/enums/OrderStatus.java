@@ -5,5 +5,7 @@ public enum OrderStatus {
   PAID,
   SHIPPED,
   DELIVERED,
-  CANCELLED
+  CANCELLED,
+  /** The payment was refunded or charged back after the order was paid. */
+  REFUNDED
 }

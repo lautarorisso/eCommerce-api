@@ -70,17 +70,17 @@ Each order has a one-way `stockStatus` (`RESERVED` → `COMMITTED` or `RELEASED`
 
 ```
 PENDING ──► PAID ──► SHIPPED ──► DELIVERED
-   │
+   │          └──────────┴───────────┴──► REFUNDED
    └──► CANCELLED
 ```
 
-Shipping requires a shipping address and a tracking number. Each transition records its timestamp.
+Shipping requires a shipping address and a tracking number. A refund or chargeback from Mercado Pago moves a paid order to `REFUNDED`: before shipping the units return to available, after shipping they stay sold. Timestamps in responses are UTC (ISO 8601 with `Z`).
 
 ### Payments
 
 1. Set `MP_ACCESS_TOKEN` to a Mercado Pago **test** token (`TEST-...`).
 2. Expose the API at a public URL (for example with a tunnel) and set `APP_BASE_URL`, so Mercado Pago can send the webhook.
-3. Mercado Pago calls `POST /api/payments/webhook`. The API reads the payment back and updates the order and its stock. Check the result with `GET /api/orders/{orderId}` and `GET /api/products/{id}`.
+3. Mercado Pago calls `POST /api/payments/webhook`. The API reads the payment back and updates the order and its stock. A payment that arrives after the reservation expired takes the stock again if it is still there; one that arrives after the customer cancelled the order is refunded. Check the result with `GET /api/orders/{orderId}` and `GET /api/products/{id}`.
 
 Test cards (Argentina). The cardholder name decides the result:
 

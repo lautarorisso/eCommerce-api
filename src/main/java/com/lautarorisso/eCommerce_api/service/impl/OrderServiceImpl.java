@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.lautarorisso.eCommerce_api.dto.response.OrderDto;
+import com.lautarorisso.eCommerce_api.enums.CancelReason;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
 import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
@@ -109,7 +110,7 @@ public class OrderServiceImpl implements OrderService {
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     assertAccessOrNotFound(order.getUser().getId(), "Order", orderId);
     // cancel() moves the reservation back to available stock (once: it is a no-op if already released)
-    order.cancel();
+    order.cancel(CancelReason.CUSTOMER);
     List<ProductEntity> products = order.getItems().stream().map(OrderItemEntity::getProduct).distinct().toList();
     productRepository.saveAll(products);
     orderRepository.save(order);

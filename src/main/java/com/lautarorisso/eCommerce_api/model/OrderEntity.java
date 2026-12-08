@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.lautarorisso.eCommerce_api.enums.CancelReason;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.PaymentMethod;
 import com.lautarorisso.eCommerce_api.enums.StockStatus;
@@ -66,6 +67,10 @@ public class OrderEntity {
   private String paymentId;
   @Column(length = 32)
   private String paymentStatus;
+
+  @Enumerated(EnumType.STRING)
+  @Column(length = 20)
+  private CancelReason cancelReason;
 
   public OrderEntity(UserEntity user) {
     if (user == null) {
@@ -152,6 +157,7 @@ public class OrderEntity {
       throw e;
     }
     this.status = OrderStatus.PENDING;
+    this.cancelReason = null;
   }
 
   public void markAsShipped(String shippingAddress, String trackingNumber) {
@@ -180,12 +186,33 @@ public class OrderEntity {
     this.status = OrderStatus.DELIVERED;
   }
 
-  public void cancel() {
+  public void cancel(CancelReason reason) {
     if (this.status != OrderStatus.PENDING) {
       throw new IllegalStateException("Only pending orders can be cancelled");
     }
+    if (reason == null) {
+      throw new IllegalArgumentException("Cancel reason cannot be null");
+    }
     this.status = OrderStatus.CANCELLED;
+    this.cancelReason = reason;
     releaseStock();
+  }
+
+  /**
+   * The payment of a paid order was refunded or charged back. If nothing was shipped yet the units go back to
+   * available; once shipped they already left the warehouse, so the stock stays as sold.
+   */
+  public void markAsRefunded() {
+    if (status != OrderStatus.PAID && status != OrderStatus.SHIPPED && status != OrderStatus.DELIVERED) {
+      throw new IllegalStateException("Only paid, shipped or delivered orders can be refunded");
+    }
+    if (status == OrderStatus.PAID && stockStatus == StockStatus.COMMITTED) {
+      for (OrderItemEntity item : items) {
+        item.getProduct().returnSold(item.getQuantity());
+      }
+      this.stockStatus = StockStatus.RELEASED;
+    }
+    this.status = OrderStatus.REFUNDED;
   }
 
   public void addItem(OrderItemEntity orderItem) {

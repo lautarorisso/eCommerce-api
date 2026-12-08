@@ -27,6 +27,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 
@@ -122,7 +123,7 @@ public class ProductController {
       @ApiResponse(responseCode = "401", description = "Unauthorized"),
       @ApiResponse(responseCode = "404", description = "Product not found")
   })
-  public void restockProduct(@PathVariable Long productId, @RequestParam @Positive int quantity) {
+  public void restockProduct(@PathVariable Long productId, @RequestParam @Positive @Max(1_000_000) int quantity) {
     productService.restockProduct(productId, quantity);
   }
 }

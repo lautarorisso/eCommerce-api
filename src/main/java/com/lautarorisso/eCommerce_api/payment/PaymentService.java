@@ -1,12 +1,16 @@
 package com.lautarorisso.eCommerce_api.payment;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import com.lautarorisso.eCommerce_api.enums.CancelReason;
 import com.lautarorisso.eCommerce_api.enums.OrderStatus;
 import com.lautarorisso.eCommerce_api.enums.StockStatus;
 import com.lautarorisso.eCommerce_api.exceptions.InsufficientResourcesException;
@@ -17,35 +21,60 @@ import com.lautarorisso.eCommerce_api.repository.OrderRepository;
 import com.lautarorisso.eCommerce_api.repository.ProductRepository;
 import com.lautarorisso.eCommerce_api.security.SecurityUtils;
 
-import lombok.RequiredArgsConstructor;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class PaymentService {
 
   public enum WebhookResult {
     PAID, PAID_AFTER_EXPIRATION, REFUNDED, CANCELLED, RECORDED, DUPLICATE, IGNORED
   }
 
-  @io.swagger.v3.oas.annotations.media.Schema(description = "Mercado Pago checkout for an order")
+  @Schema(description = "Mercado Pago checkout for an order")
   public record CheckoutDto(
-      @io.swagger.v3.oas.annotations.media.Schema(example = "12") Long orderId,
-      @io.swagger.v3.oas.annotations.media.Schema(example = "123456789-abcd-1234-abcd-1234567890ab") String preferenceId,
-      @io.swagger.v3.oas.annotations.media.Schema(example = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String checkoutUrl,
-      @io.swagger.v3.oas.annotations.media.Schema(description = "Open this one with a test access token", example = "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String sandboxCheckoutUrl,
-      @io.swagger.v3.oas.annotations.media.Schema(example = "2026-12-07T15:15:00") LocalDateTime reservationExpiresAt) {
+      @Schema(example = "12") Long orderId,
+      @Schema(example = "123456789-abcd-1234-abcd-1234567890ab") String preferenceId,
+      @Schema(example = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String checkoutUrl,
+      @Schema(description = "Open this one with a test access token", example = "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref_id=123456789-abcd") String sandboxCheckoutUrl,
+      @Schema(description = "Until when the stock stays reserved, in UTC", example = "2026-12-07T18:15:00Z") Instant reservationExpiresAt) {
+  }
+
+  /** What the locked part of the checkout decided: a request to send to Mercado Pago, or an expired order. */
+  private record CheckoutPlan(PaymentGateway.PreferenceRequest request, Instant expiresAt, boolean expired) {
   }
 
   private final OrderRepository orderRepository;
   private final ProductRepository productRepository;
   private final PaymentGateway gateway;
   private final SecurityUtils securityUtils;
+  private final TransactionTemplate tx;
 
-  /** Creates the Mercado Pago checkout for a reserved order, after re-checking the reservation. */
-  @Transactional
+  public PaymentService(OrderRepository orderRepository, ProductRepository productRepository, PaymentGateway gateway,
+      SecurityUtils securityUtils, PlatformTransactionManager transactionManager) {
+    this.orderRepository = orderRepository;
+    this.productRepository = productRepository;
+    this.gateway = gateway;
+    this.securityUtils = securityUtils;
+    this.tx = new TransactionTemplate(transactionManager);
+  }
+
+  /**
+   * Re-checks the reservation under the order's row lock, commits, and only then asks Mercado Pago for a checkout,
+   * so a slow provider never holds the lock. An expired reservation is released and stays released.
+   */
   public CheckoutDto createCheckout(Long orderId) {
+    CheckoutPlan plan = tx.execute(status -> planCheckout(orderId));
+    if (plan.expired()) {
+      throw new IllegalStateException("The stock reservation expired and was released. Create a new order");
+    }
+    PaymentGateway.Preference preference = gateway.createPreference(plan.request());
+    return new CheckoutDto(orderId, preference.id(), preference.checkoutUrl(), preference.sandboxCheckoutUrl(),
+        plan.expiresAt());
+  }
+
+  private CheckoutPlan planCheckout(Long orderId) {
     OrderEntity order = orderRepository.findByIdForUpdate(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     try {
@@ -58,10 +87,10 @@ public class PaymentService {
     }
     // Last check before charging: the reservation must still be alive and cover every item.
     if (order.isReservationExpired(LocalDateTime.now())) {
-      order.cancel();
+      order.cancel(CancelReason.EXPIRED);
       saveStock(order);
       orderRepository.save(order);
-      throw new IllegalStateException("The stock reservation expired and was released. Create a new order");
+      return new CheckoutPlan(null, null, true);
     }
     for (OrderItemEntity item : order.getItems()) {
       if (item.getProduct().getReservedStock() < item.getQuantity()) {
@@ -71,23 +100,27 @@ public class PaymentService {
     List<PaymentGateway.Item> items = order.getItems().stream()
         .map(i -> new PaymentGateway.Item(i.getProduct().getName(), i.getQuantity(), i.getUnitPrice()))
         .toList();
-    PaymentGateway.Preference preference = gateway.createPreference(new PaymentGateway.PreferenceRequest(
-        order.getId(), items, order.getPaymentMethod(), order.getReservationExpiresAt()));
-    return new CheckoutDto(order.getId(), preference.id(), preference.checkoutUrl(), preference.sandboxCheckoutUrl(),
-        order.getReservationExpiresAt());
+    Instant expiresAt = order.getReservationExpiresAt().atZone(ZoneId.systemDefault()).toInstant();
+    return new CheckoutPlan(new PaymentGateway.PreferenceRequest(
+        order.getId(), items, order.getPaymentMethod(), order.getReservationExpiresAt()), expiresAt, false);
   }
 
   /**
-   * Applies a payment notification. The payment is always read back from the provider (the webhook body is not
-   * trusted) and the order is row-locked, so repeated or concurrent notifications cannot move stock twice.
+   * Applies a payment notification. The payment is read back from Mercado Pago before taking any lock (the webhook
+   * body is not trusted); then the order is row-locked, so repeated or concurrent notifications cannot move stock
+   * twice. Refunds run inside that transaction on purpose: if one fails everything rolls back, the webhook answers
+   * an error and Mercado Pago retries it, and the refund's idempotency key keeps the retry from refunding twice.
    */
-  @Transactional
   public WebhookResult processPayment(String paymentId) {
     PaymentGateway.GatewayPayment payment = gateway.getPayment(paymentId);
     Long orderId = parseOrderId(payment.externalReference());
     if (orderId == null) {
       return WebhookResult.IGNORED;
     }
+    return tx.execute(status -> apply(orderId, paymentId, payment));
+  }
+
+  private WebhookResult apply(Long orderId, String paymentId, PaymentGateway.GatewayPayment payment) {
     OrderEntity order = orderRepository.findByIdForUpdate(orderId).orElse(null);
     if (order == null) {
       log.warn("Payment {} refers to unknown order {}", paymentId, orderId);
@@ -102,12 +135,7 @@ public class PaymentService {
         return handleFailed(order, payment);
       case "refunded":
       case "charged_back":
-        if (paymentId.equals(order.getPaymentId())) {
-          order.recordPayment(paymentId, status);
-          orderRepository.save(order);
-          return WebhookResult.REFUNDED;
-        }
-        return WebhookResult.IGNORED;
+        return handleRefunded(order, paymentId, status);
       default:
         if (order.getStatus() == OrderStatus.PENDING) {
           order.recordPayment(paymentId, status);
@@ -125,7 +153,7 @@ public class PaymentService {
       return WebhookResult.IGNORED;
     }
     if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.CANCELLED) {
-      // PAID/SHIPPED/DELIVERED: the same payment again is a duplicate; a different one is charged twice -> refund.
+      // PAID/SHIPPED/DELIVERED/REFUNDED: the same payment again is a duplicate; a different one is charged twice.
       if (payment.id().equals(order.getPaymentId())) {
         return WebhookResult.DUPLICATE;
       }
@@ -139,18 +167,20 @@ public class PaymentService {
       orderRepository.save(order);
       return WebhookResult.PAID;
     }
-    // CANCELLED: the reservation expired (or the order was cancelled) before the money arrived.
+    // CANCELLED before the money arrived.
     if (payment.id().equals(order.getPaymentId()) && "refunded".equals(order.getPaymentStatus())) {
       return WebhookResult.DUPLICATE;
     }
+    if (order.getCancelReason() == CancelReason.CUSTOMER) {
+      log.info("Order {} was cancelled by the customer before payment {} arrived: refunding", order.getId(), payment.id());
+      return refundLatePayment(order, payment);
+    }
+    // The reservation expired or an earlier attempt was rejected: take the stock again if it is still there.
     try {
       order.reopenForLatePayment();
     } catch (InsufficientResourcesException e) {
       log.warn("Order {} paid after expiration and the stock is gone: refunding payment {}", order.getId(), payment.id());
-      gateway.refund(payment.id());
-      order.recordPayment(payment.id(), "refunded");
-      orderRepository.save(order);
-      return WebhookResult.REFUNDED;
+      return refundLatePayment(order, payment);
     }
     order.recordPayment(payment.id(), "approved");
     order.markAsPaid();
@@ -159,15 +189,40 @@ public class PaymentService {
     return WebhookResult.PAID_AFTER_EXPIRATION;
   }
 
+  private WebhookResult refundLatePayment(OrderEntity order, PaymentGateway.GatewayPayment payment) {
+    gateway.refund(payment.id());
+    order.recordPayment(payment.id(), "refunded");
+    orderRepository.save(order);
+    return WebhookResult.REFUNDED;
+  }
+
   private WebhookResult handleFailed(OrderEntity order, PaymentGateway.GatewayPayment payment) {
     if (order.getStatus() != OrderStatus.PENDING) {
       return WebhookResult.IGNORED;
     }
     order.recordPayment(payment.id(), payment.status());
-    order.cancel();
+    order.cancel(CancelReason.PAYMENT_FAILED);
     saveStock(order);
     orderRepository.save(order);
     return WebhookResult.CANCELLED;
+  }
+
+  /** Refund or chargeback of the payment that paid the order: the order becomes REFUNDED. */
+  private WebhookResult handleRefunded(OrderEntity order, String paymentId, String status) {
+    if (!paymentId.equals(order.getPaymentId())) {
+      return WebhookResult.IGNORED;
+    }
+    if (order.getStatus() == OrderStatus.REFUNDED) {
+      return WebhookResult.DUPLICATE;
+    }
+    if (order.getStatus() == OrderStatus.PAID || order.getStatus() == OrderStatus.SHIPPED
+        || order.getStatus() == OrderStatus.DELIVERED) {
+      order.markAsRefunded();
+      saveStock(order);
+    }
+    order.recordPayment(paymentId, status);
+    orderRepository.save(order);
+    return WebhookResult.REFUNDED;
   }
 
   private void saveStock(OrderEntity order) {

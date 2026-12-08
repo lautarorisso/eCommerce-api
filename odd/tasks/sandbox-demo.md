@@ -60,3 +60,10 @@ L10: Correcciones graves de la demo pública.
 - `demo-login` como cliente crea un visitante propio con su carrito (antes todos compartían `customer@demo.com`). El reset borra a todos los usuarios salvo el admin demo.
 - Catálogo con clave fija (`demo_key`, V5). El reset busca productos y categorías por clave, borra lo creado por visitantes y restaura nombre, precio, stock, categoría e imagen. Antes, borrar un producto y crear otro con el mismo nombre hacía fallar el reset para siempre.
 - El admin demo ya no puede leer `/api/users` (salvo `/me`): exponía los emails de otros visitantes.
+L11: Correcciones medias de pagos y datos.
+- Motivo de cancelación (`cancel_reason`, V6): CUSTOMER, EXPIRED o PAYMENT_FAILED. Un pago aprobado sobre un pedido que canceló el cliente se reembolsa; si venció la reserva o se rechazó un intento anterior, se vuelve a reservar como antes.
+- Estado `REFUNDED`: un reembolso o contracargo del pago de un pedido pagado lo marca así. Si no se despachó, las unidades vuelven a disponibles; si ya salió, quedan vendidas.
+- Mercado Pago: timeouts (5 s conexión, 15 s lectura); errores de red devuelven 502. La consulta del pago y la creación del checkout se hacen fuera de la transacción, así el lock del pedido no espera al proveedor. Los reembolsos siguen dentro: si fallan, se revierte todo y el webhook se reintenta (la clave de idempotencia evita reembolsar dos veces). De paso, la cancelación por reserva vencida al iniciar el pago ya no se revierte.
+- Las fechas de los pedidos se publican en UTC (`Instant`), y el navegador las muestra en hora local.
+- Tope de 1.000.000 de unidades por producto: el restock ya no puede desbordar.
+

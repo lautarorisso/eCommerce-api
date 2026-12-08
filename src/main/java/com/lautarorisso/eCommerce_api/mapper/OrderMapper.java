@@ -12,6 +12,11 @@ public interface OrderMapper {
   @Mapping(target = "reservationSecondsLeft", expression = "java(secondsLeft(order))")
   OrderDto toDto(OrderEntity order);
 
+  /** Timestamps are stored in the server's zone and published as UTC instants, so browsers show local time. */
+  default java.time.Instant toInstant(java.time.LocalDateTime time) {
+    return time == null ? null : time.atZone(java.time.ZoneId.systemDefault()).toInstant();
+  }
+
   default Long secondsLeft(OrderEntity order) {
     if (order.getStockStatus() != com.lautarorisso.eCommerce_api.enums.StockStatus.RESERVED
         || order.getReservationExpiresAt() == null) {

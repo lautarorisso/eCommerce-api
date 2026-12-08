@@ -44,6 +44,8 @@ class PaymentServiceTest {
   private PaymentGateway gateway;
   @Mock
   private SecurityUtils securityUtils;
+  @Mock
+  private org.springframework.transaction.PlatformTransactionManager transactionManager;
   @InjectMocks
   private PaymentService service;
 
@@ -146,7 +148,7 @@ class PaymentServiceTest {
   @Test
   @DisplayName("approved after the reservation expired: stock is taken again and the order is paid")
   void approvedAfterExpiration_withStock_pays() {
-    order.cancel();
+    order.cancel(com.lautarorisso.eCommerce_api.enums.CancelReason.EXPIRED);
     paymentIs("100", "approved", "30.00");
 
     assertEquals(WebhookResult.PAID_AFTER_EXPIRATION, service.processPayment("100"));
@@ -159,7 +161,7 @@ class PaymentServiceTest {
   @Test
   @DisplayName("approved after expiration with no stock left: payment refunded, stock untouched")
   void approvedAfterExpiration_withoutStock_refunds() {
-    order.cancel();
+    order.cancel(com.lautarorisso.eCommerce_api.enums.CancelReason.EXPIRED);
     product.reserve(10); // another customer reserved everything
     paymentIs("100", "approved", "30.00");
 
@@ -169,6 +171,67 @@ class PaymentServiceTest {
     assertEquals(OrderStatus.CANCELLED, order.getStatus());
     assertEquals(0, product.getStock());
     assertEquals(10, product.getReservedStock());
+  }
+
+  @Test
+  @DisplayName("approved after the customer cancelled: the payment is refunded and the order stays cancelled")
+  void approvedAfterCustomerCancel_refunds() {
+    order.cancel(com.lautarorisso.eCommerce_api.enums.CancelReason.CUSTOMER);
+    paymentIs("100", "approved", "30.00");
+
+    assertEquals(WebhookResult.REFUNDED, service.processPayment("100"));
+
+    verify(gateway).refund("100");
+    assertEquals(OrderStatus.CANCELLED, order.getStatus());
+    assertEquals(10, product.getStock());
+    assertEquals(0, product.getSoldStock());
+    // The same notification again does not refund twice.
+    assertEquals(WebhookResult.DUPLICATE, service.processPayment("100"));
+    verify(gateway, org.mockito.Mockito.times(1)).refund("100");
+  }
+
+  @Test
+  @DisplayName("approved after a rejected attempt: the buyer retried, the order is paid")
+  void approvedAfterRejection_pays() {
+    paymentIs("99", "rejected", "30.00");
+    service.processPayment("99");
+    paymentIs("100", "approved", "30.00");
+
+    assertEquals(WebhookResult.PAID_AFTER_EXPIRATION, service.processPayment("100"));
+
+    assertEquals(OrderStatus.PAID, order.getStatus());
+    assertEquals(3, product.getSoldStock());
+  }
+
+  @Test
+  @DisplayName("refund of a paid, unshipped order: order REFUNDED and units back to available")
+  void refundedBeforeShipping_returnsStock() {
+    paymentIs("100", "approved", "30.00");
+    service.processPayment("100");
+    paymentIs("100", "refunded", "30.00");
+
+    assertEquals(WebhookResult.REFUNDED, service.processPayment("100"));
+
+    assertEquals(OrderStatus.REFUNDED, order.getStatus());
+    assertEquals(10, product.getStock());
+    assertEquals(0, product.getSoldStock());
+    assertEquals(WebhookResult.DUPLICATE, service.processPayment("100"));
+    assertEquals(10, product.getStock());
+  }
+
+  @Test
+  @DisplayName("chargeback of a shipped order: order REFUNDED, stock stays sold")
+  void chargebackAfterShipping_keepsStockSold() {
+    paymentIs("100", "approved", "30.00");
+    service.processPayment("100");
+    order.markAsShipped("Calle 123", "TRACK-1");
+    paymentIs("100", "charged_back", "30.00");
+
+    assertEquals(WebhookResult.REFUNDED, service.processPayment("100"));
+
+    assertEquals(OrderStatus.REFUNDED, order.getStatus());
+    assertEquals(3, product.getSoldStock());
+    assertEquals(7, product.getStock());
   }
 
   @Test
