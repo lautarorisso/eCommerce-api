@@ -38,6 +38,8 @@ const state = {
   totalPages: 0,
   view: 'catalog',
   me: null, // GET /api/users/me
+  address: '', // the customer's default shipping address (GET /api/users/me/address)
+  walletUrl: null, // where the Digital Money House frontend lives (GET /api/config)
   deleted: [], // products removed by the admin in this visit, so they can be restored
   filters: { search: '', categoryId: null, minPrice: '', maxPrice: '', inStock: false, sort: '' },
   log: [],
@@ -108,6 +110,7 @@ const KNOWN_ERRORS = [
   [/Only pending orders/, () => 'Ese pedido ya no está esperando el pago.'],
   [/Only paid orders can be shipped/, () => 'Solo se pueden despachar pedidos pagados.'],
   [/Only shipped orders can be delivered/, () => 'Solo se pueden entregar pedidos despachados.'],
+  [/customer has not set one/, () => 'El cliente todavía no cargó una dirección de envío, así que no se puede despachar.'],
   [/Shipping address cannot be empty|shippingAddress/, () => 'Falta la dirección de envío.'],
   [/Only delivered orders can be returned/, () => 'Solo se pueden devolver pedidos entregados.'],
   [/return was already requested/, () => 'Ya pediste la devolución de este pedido.'],
@@ -226,11 +229,14 @@ async function startSession(auth) {
   const session = { token: auth.token, userId: auth.userId, email: auth.email, role: auth.role, cartId: null };
   state.session = session;
   // No automatic renewal here: a stale saved session must fail so the caller can start a new one.
-  const [me, cart] = await Promise.all([
+  const [me, cart, address] = await Promise.all([
     api('GET', '/api/users/me', { retry: false }),
     api('GET', `/api/carts/user/${session.userId}`, { retry: false }),
+    session.role === 'ADMIN' ? null : api('GET', '/api/users/me/address', { retry: false }),
   ]);
   state.me = me;
+  state.address = address?.shippingAddress ?? '';
+  addressDraft = null;
   session.cartId = cart.id;
   state.cart = cart;
   storage.write(session);
@@ -458,16 +464,14 @@ function renderCart() {
     <div class="total"><span>Total</span><span>${formatMoney(state.cart.total)}</span></div>
     <button type="button" class="quiet clear-cart" data-clear>Vaciar carrito</button>
     <form id="checkout" class="address">
-      <fieldset>
-        <legend>Dirección de envío</legend>
-        <p class="hint">Es una demo: usá una dirección inventada. El admin de prueba la ve, y lo comparten todos los visitantes.</p>
-        <label>Calle y número <input name="street" required maxlength="120" autocomplete="address-line1" value="${escapeHtml(savedAddress().street ?? '')}" /></label>
-        <div class="address-row">
-          <label>Ciudad <input name="city" required maxlength="80" autocomplete="address-level2" value="${escapeHtml(savedAddress().city ?? '')}" /></label>
-          <label>Provincia <input name="province" required maxlength="60" autocomplete="address-level1" value="${escapeHtml(savedAddress().province ?? '')}" /></label>
-          <label>Código postal <input name="zip" required maxlength="10" autocomplete="postal-code" value="${escapeHtml(savedAddress().zip ?? '')}" /></label>
-        </div>
-      </fieldset>
+      <label>
+        <span class="addr-title">Dirección de envío</span>
+        <input name="address" required maxlength="500" autocomplete="street-address"
+          value="${escapeHtml(addressDraft ?? state.address)}" placeholder="Calle y número, ciudad, provincia (código postal)" />
+      </label>
+      <p class="hint">${state.address
+        ? 'Es la de tu perfil. Si la cambiás acá, queda guardada para tus próximos pedidos.'
+        : 'Todavía no tenés una guardada: la que pongas acá queda en tu perfil. Es una demo, usá una inventada.'}</p>
       <button type="submit" class="primary">Reservar stock y confirmar pedido</button>
     </form>
     <p class="hint">Pagás con tu billetera Digital Money House. Al confirmar, las unidades quedan reservadas 15 minutos para que hagas el pago.</p>`;
@@ -484,42 +488,23 @@ async function clearCart() {
   }
 }
 
-// The address is remembered per account (another account in this browser starts empty), and the draft lives in
-// memory so re-rendering the cart (quantities, new products) never wipes what the customer is typing.
-const addressKey = () => `mostrador.address.${state.session?.userId}`;
+// The address lives in the profile (server side). What the customer is typing stays in memory so re-rendering the
+// cart (quantities, new products) never wipes it.
 let addressDraft = null;
-let addressDraftOwner = null;
-
-function savedAddress() {
-  const owner = state.session?.userId;
-  if (addressDraft && addressDraftOwner === owner) return addressDraft;
-  try {
-    addressDraft = JSON.parse(localStorage.getItem(addressKey())) ?? {};
-  } catch {
-    addressDraft = {};
-  }
-  addressDraftOwner = owner;
-  return addressDraft;
-}
 
 function keepAddressDraft(input) {
-  if (!input.closest('#checkout') || !input.name) return;
-  savedAddress()[input.name] = input.value;
+  if (input.closest('#checkout') && input.name === 'address') addressDraft = input.value;
 }
 
 async function checkout(method, form) {
-  const address = Object.fromEntries(new FormData(form));
-  try {
-    localStorage.setItem(addressKey(), JSON.stringify(address));
-  } catch {
-    /* not saved: the form is empty next time */
-  }
-  const shippingAddress = `${address.street.trim()}, ${address.city.trim()}, ${address.province.trim()} (${address.zip.trim()})`;
+  const shippingAddress = new FormData(form).get('address').trim();
   try {
     const order = await api('POST', '/api/orders', {
       query: { cartId: state.session.cartId, paymentMethod: method },
       body: { shippingAddress },
     });
+    state.address = shippingAddress; // the order's address is now the profile's default
+    addressDraft = null;
     state.cart = await api('GET', `/api/carts/user/${state.session.userId}`);
     renderCart();
     await loadProducts();
@@ -559,10 +544,7 @@ function orderHtml(order, asAdmin) {
       <button type="button" class="quiet" data-cancel="${order.id}">Cancelar pedido</button>`;
   }
   if (asAdmin && order.status === 'PAID') {
-    actions = order.shippingAddress
-      ? `<button type="button" class="primary" data-ship="${order.id}">Despachar</button>`
-      : `<input class="ship-address" data-ship-address="${order.id}" maxlength="500" aria-label="Dirección de envío del pedido ${order.id}" placeholder="Dirección de envío (pedido anterior)" />
-        <button type="button" class="primary" data-ship="${order.id}">Despachar</button>`;
+    actions = `<button type="button" class="primary" data-ship="${order.id}">Despachar</button>`;
   }
   if (asAdmin && order.status === 'SHIPPED') {
     actions = `<button type="button" class="secondary" data-deliver="${order.id}">Marcar como entregado</button>`;
@@ -598,10 +580,74 @@ function orderHtml(order, asAdmin) {
       </header>
       <ul>${items}</ul>
       <p class="status">${STATUS_TEXT[order.status] ?? order.status}.${payment}</p>
+      ${timelineHtml(order, asAdmin)}
       ${shippingHtml(order)}
       ${returnHtml(order, asAdmin)}
       <div class="actions">${actions}${countdown}</div>
     </li>`;
+}
+
+// Order timeline ------------------------------------------------------------
+// The same steps for the customer and the admin: what already happened (with its date), what is happening
+// now, and what is left. Returns add their own steps after the delivery.
+
+function timelineSteps(order, asAdmin) {
+  const when = (value) => (value ? dateTime.format(new Date(value)) : '');
+  const step = (label, state, date = '', detail = '') => ({ label, state, date: when(date), detail });
+  const steps = [step('Pedido creado', 'done', order.createdAt)];
+
+  if (order.status === 'CANCELLED') {
+    return [...steps, step('Cancelado', 'bad', null, 'Se liberó el stock reservado.')];
+  }
+  const returning = Boolean(order.returnRequestedAt);
+  const reachedPaid = Boolean(order.paidAt) || order.status !== 'PENDING';
+  const reachedShipped = Boolean(order.shippedAt) || ['DELIVERED', 'RETURN_REQUESTED', 'RETURN_APPROVED', 'RETURNED'].includes(order.status);
+  const reachedDelivered = Boolean(order.deliveredAt) || returning;
+
+  steps.push(step(reachedPaid ? 'Pago aprobado' : 'Esperando el pago', reachedPaid ? 'done' : 'todo', order.paidAt,
+    reachedPaid ? '' : 'Hay que pagar en la billetera antes de que venza la reserva.'));
+
+  if (order.status === 'REFUNDED') {
+    if (reachedShipped) steps.push(step('Despachado', 'done', order.shippedAt, order.trackingNumber ? `Seguimiento ${order.trackingNumber}` : ''));
+    if (reachedDelivered) steps.push(step('Entregado', 'done', order.deliveredAt));
+    return [...steps, step('Reembolsado', 'bad', null, 'El dinero volvió a la billetera del cliente.')];
+  }
+
+  steps.push(step('Despachado', reachedShipped ? 'done' : 'todo', order.shippedAt,
+    order.trackingNumber ? `Seguimiento ${order.trackingNumber}` : (asAdmin ? '' : 'La tienda lo prepara y te da un código de seguimiento.')));
+  steps.push(step('Entregado', reachedDelivered ? 'done' : 'todo', order.deliveredAt));
+
+  if (returning) {
+    const rejected = Boolean(order.returnRejectionReason);
+    const approved = ['RETURN_APPROVED', 'RETURNED'].includes(order.status);
+    steps.push(step('Devolución pedida', 'done', order.returnRequestedAt));
+    if (rejected) {
+      steps.push(step('Devolución rechazada', 'bad', null, order.returnRejectionReason));
+    } else {
+      steps.push(step('Devolución aprobada', approved ? 'done' : 'todo', null,
+        approved && order.returnTrackingNumber ? `Código ${order.returnTrackingNumber}` : ''));
+      steps.push(step('Devuelto y reembolsado', order.status === 'RETURNED' ? 'done' : 'todo', order.returnedAt,
+        order.status === 'RETURN_APPROVED' ? 'Esperando el paquete.' : ''));
+    }
+  }
+
+  // The first step that has not happened yet is the one in progress.
+  const next = steps.find((item) => item.state === 'todo');
+  if (next) next.state = 'current';
+  return steps;
+}
+
+function timelineHtml(order, asAdmin) {
+  const items = timelineSteps(order, asAdmin).map((item) => `
+      <li class="tl-step" data-state="${item.state}"${item.state === 'current' ? ' aria-current="step"' : ''}>
+        <span class="tl-dot" aria-hidden="true"></span>
+        <span class="tl-text">
+          <strong>${escapeHtml(item.label)}</strong>
+          ${item.date ? `<time>${escapeHtml(item.date)}</time>` : ''}
+          ${item.detail ? `<small>${escapeHtml(item.detail)}</small>` : ''}
+        </span>
+      </li>`).join('');
+  return `<ol class="timeline" aria-label="Seguimiento del pedido ${order.id}">${items}</ol>`;
 }
 
 function withinReturnWindow(order) {
@@ -613,7 +659,6 @@ function shippingHtml(order) {
   if (!order.shippingAddress) return '';
   const parts = [`Envío a ${escapeHtml(order.shippingAddress)}`];
   if (order.trackingNumber) parts.push(`seguimiento <strong>${escapeHtml(order.trackingNumber)}</strong>`);
-  if (order.deliveredAt) parts.push(`entregado el ${dateTime.format(new Date(order.deliveredAt))}`);
   return `<p class="shipping">${parts.join(' · ')}</p>`;
 }
 
@@ -884,16 +929,10 @@ async function restoreProduct(id) {
 }
 
 async function ship(orderId, button) {
-  // Orders placed before customers gave their address carry an input for the admin to fill.
-  const addressInput = button.parentElement.querySelector(`[data-ship-address="${orderId}"]`);
-  const address = addressInput?.value.trim();
-  if (addressInput && !address) {
-    addressInput.focus();
-    return notify('Este pedido es anterior a que los clientes cargaran la dirección: escribila para despacharlo.', 'warn');
-  }
   button.disabled = true;
   try {
-    const order = await api('PATCH', `/api/orders/${orderId}/ship`, address ? { body: { shippingAddress: address } } : {});
+    // The address is the customer's (order or profile) and the tracking number is generated: nothing to type.
+    const order = await api('PATCH', `/api/orders/${orderId}/ship`);
     notify(`Pedido ${orderId} despachado. Seguimiento ${order.trackingNumber}.`, 'ok');
     await refreshOrders();
   } catch (error) {
@@ -997,6 +1036,19 @@ function showView(view) {
 // GET /api/users/me always answers with the caller's own account, so this page can only ever show
 // the visitor's own data. Nobody, not even the demo admin, can open someone else's profile here.
 
+async function saveAddress(form) {
+  const address = new FormData(form).get('address').trim();
+  try {
+    const saved = await api('PUT', '/api/users/me/address', { body: { shippingAddress: address } });
+    state.address = saved.shippingAddress;
+    addressDraft = null;
+    renderCart();
+    notify('Guardamos tu dirección de envío.', 'ok');
+  } catch (error) {
+    fail(error);
+  }
+}
+
 async function loadProfile() {
   const box = $('#profile');
   if (!state.session) {
@@ -1026,7 +1078,17 @@ async function loadProfile() {
           <div><dt>Pedidos</dt><dd>${orders.totalElements} <a href="#" data-goto="orders">Ver pedidos</a></dd></div>
           <div><dt>En el carrito</dt><dd>${units === 1 ? '1 unidad' : `${units} unidades`}</dd></div>`}
         </dl>
-        <p class="hint">Estos datos vienen de <code>GET /api/users/me</code>, que siempre responde con la cuenta del token.</p>
+        ${admin ? '' : `
+        <form id="address-form" class="profile-address">
+          <label>
+            <span class="addr-title">Dirección de envío</span>
+            <input name="address" required maxlength="500" autocomplete="street-address" value="${escapeHtml(state.address)}"
+              placeholder="Calle y número, ciudad, provincia (código postal)" />
+          </label>
+          <p class="hint">Tus pedidos se envían acá. La tienda despacha a esta dirección, sin pedirte nada más.</p>
+          <button type="submit" class="secondary">Guardar dirección</button>
+        </form>`}
+        <p class="hint">Estos datos vienen de <code>GET /api/users/me</code>, que siempre responde con la cuenta del token. La dirección, de <code>/api/users/me/address</code>.</p>
       </div>`;
   } catch (error) {
     box.innerHTML = `<p class="empty">${escapeHtml(error.message)}</p>`;
@@ -1188,6 +1250,11 @@ function bindEvents() {
     if (button) changeQuantity(Number(button.dataset.product), Number(button.dataset.qty));
   });
   $('#cart-body').addEventListener('input', (e) => keepAddressDraft(e.target));
+  $('#profile').addEventListener('submit', (e) => {
+    if (!e.target.matches('#address-form')) return;
+    e.preventDefault();
+    saveAddress(e.target);
+  });
   $('#cart-body').addEventListener('submit', (e) => {
     e.preventDefault();
     const button = e.target.querySelector('button[type="submit"]');
@@ -1235,6 +1302,20 @@ function bindEvents() {
   });
 }
 
+// Wallet link ---------------------------------------------------------------
+
+async function loadWalletLink() {
+  try {
+    const config = await api('GET', '/api/config', { auth: false });
+    state.walletUrl = config.walletUrl;
+    const link = $('#wallet-link');
+    link.href = config.walletUrl;
+    link.hidden = false;
+  } catch {
+    /* the link stays hidden: everything else works without it */
+  }
+}
+
 // Start ---------------------------------------------------------------------
 
 async function start() {
@@ -1242,7 +1323,7 @@ async function start() {
   bindEvents();
   state.session = storage.read();
   renderSession();
-  await Promise.all([loadCategories(), loadProducts()]);
+  await Promise.all([loadCategories(), loadProducts(), loadWalletLink()]);
   route();
 
   // Every visit starts inside the demo: the saved session if it still works, otherwise a new customer.

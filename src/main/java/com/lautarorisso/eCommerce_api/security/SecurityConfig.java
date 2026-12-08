@@ -45,6 +45,7 @@ public class SecurityConfig {
         .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/auth/**").permitAll()
+            .requestMatchers(HttpMethod.GET, "/api/config").permitAll()
             .requestMatchers("/health", "/health/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/", "/index.html", "/_astro/**", "/img/**", "/favicon.svg").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
@@ -52,7 +53,7 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
             .requestMatchers("/api/admin/**").hasRole("ADMIN")
-            .requestMatchers("/api/users/me").authenticated()
+            .requestMatchers("/api/users/me", "/api/users/me/address").authenticated()
             .requestMatchers("/api/users/**").hasRole("ADMIN")
             .requestMatchers("/api/products/**").hasRole("ADMIN")
             .requestMatchers("/api/categories/**").hasRole("ADMIN")

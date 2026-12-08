@@ -120,6 +120,25 @@ public class UserServiceImpl implements UserService {
 
   @Transactional(readOnly = true)
   @Override
+  public String getShippingAddress() {
+    return findCurrentUser().getShippingAddress();
+  }
+
+  @Transactional
+  @Override
+  public String updateShippingAddress(String shippingAddress) {
+    UserEntity user = findCurrentUser();
+    user.changeShippingAddress(shippingAddress);
+    return userRepository.save(user).getShippingAddress();
+  }
+
+  private UserEntity findCurrentUser() {
+    Long id = securityUtils.getCurrentUserId();
+    return userRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("User", id));
+  }
+
+  @Transactional(readOnly = true)
+  @Override
   public UserDto getCurrentUser() {
     Long currentUserId = securityUtils.getCurrentUserId();
     return getUserById(currentUserId);

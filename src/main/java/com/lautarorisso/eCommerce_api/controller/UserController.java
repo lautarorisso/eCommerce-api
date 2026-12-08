@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -16,7 +17,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.lautarorisso.eCommerce_api.dto.request.CreateUserRequest;
+import com.lautarorisso.eCommerce_api.dto.request.UpdateShippingAddressRequest;
 import com.lautarorisso.eCommerce_api.dto.request.UpdateUserRequest;
+import com.lautarorisso.eCommerce_api.dto.response.ShippingAddressDto;
 import com.lautarorisso.eCommerce_api.dto.response.UserDto;
 import com.lautarorisso.eCommerce_api.enums.Role;
 import com.lautarorisso.eCommerce_api.service.UserService;
@@ -70,6 +73,22 @@ public class UserController {
   })
   public UserDto getCurrentUser() {
     return userService.getCurrentUser();
+  }
+
+  @GetMapping("/me/address")
+  @Operation(summary = "Get my shipping address", description = "The default address new orders are sent to")
+  public ShippingAddressDto getMyAddress() {
+    return new ShippingAddressDto(userService.getShippingAddress());
+  }
+
+  @PutMapping("/me/address")
+  @Operation(summary = "Set my shipping address", description = "Saves the default address for new orders")
+  @ApiResponses({
+      @ApiResponse(responseCode = "200", description = "Address saved"),
+      @ApiResponse(responseCode = "400", description = "Empty or too long")
+  })
+  public ShippingAddressDto updateMyAddress(@Valid @RequestBody UpdateShippingAddressRequest request) {
+    return new ShippingAddressDto(userService.updateShippingAddress(request.shippingAddress()));
   }
 
   @PostMapping

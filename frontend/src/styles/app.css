@@ -296,8 +296,7 @@ select {
 .form select,
 .address input,
 .return-form input,
-.return-form select,
-.ship-address {
+.return-form select {
   width: 100%;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
@@ -652,11 +651,6 @@ button:disabled {
   color: var(--ink);
 }
 
-.ship-address {
-  flex: 1 1 16rem;
-  min-width: 0;
-}
-
 .address .hint {
   margin: 0;
   font-size: var(--t-xs);
@@ -677,30 +671,166 @@ button:disabled {
   gap: 0.25rem;
 }
 
-/* Shipping address in the cart */
-.address fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0 0 0.9rem;
+/* Shipping address: in the cart and in the profile */
+.address {
   display: grid;
   gap: 0.55rem;
   font-size: var(--t-sm);
 }
 
-.address legend {
-  font-weight: 700;
-  margin-bottom: 0.35rem;
-}
-
 .address label {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.3rem;
 }
 
-.address-row {
+.addr-title {
+  font-weight: 700;
+}
+
+.profile-address {
+  max-width: 34rem;
+  margin: 1.2rem 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   gap: 0.55rem;
+  font-size: var(--t-sm);
+}
+
+.profile-address label {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.profile-address input {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.profile-address .hint {
+  margin: 0;
+  font-size: var(--t-xs);
+  color: var(--ink-soft);
+}
+
+.profile-address button {
+  justify-self: start;
+}
+
+.wallet-link,
+.wallet-link:visited {
+  margin-left: 1rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctl);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.wallet-link:hover,
+.wallet-link:focus-visible {
+  border-color: var(--ink);
+}
+
+/* Order timeline: what happened, what is happening, what is left */
+.timeline {
+  list-style: none;
+  margin: 0.7rem 0 0.9rem;
+  padding: 0;
+}
+
+.tl-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: 0 0.7rem;
+  padding-bottom: 0.75rem;
+  font-size: var(--t-sm);
+  color: var(--ink-soft);
+}
+
+.tl-step:last-child {
+  padding-bottom: 0;
+}
+
+.tl-step::before {
+  content: '';
+  position: absolute;
+  left: calc(0.5rem - 1px);
+  top: 1.05rem;
+  bottom: -0.1rem;
+  width: 2px;
+  background: var(--line);
+}
+
+.tl-step:last-child::before {
+  display: none;
+}
+
+.tl-step[data-state='done']::before {
+  background: var(--avail);
+}
+
+.tl-dot {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.1rem;
+  box-sizing: border-box;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.tl-step[data-state='done'] .tl-dot {
+  border-color: var(--avail);
+  background: var(--avail);
+}
+
+.tl-step[data-state='current'] .tl-dot {
+  border-color: var(--resv);
+  background: var(--resv);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--resv) 30%, transparent);
+}
+
+.tl-step[data-state='bad'] .tl-dot {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+.tl-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.6rem;
+}
+
+.tl-text strong {
+  font-weight: 500;
+}
+
+.tl-step[data-state='done'] .tl-text strong,
+.tl-step[data-state='current'] .tl-text strong {
+  color: var(--ink);
+}
+
+.tl-step[data-state='current'] .tl-text strong {
+  font-weight: 700;
+}
+
+.tl-step[data-state='bad'] .tl-text strong {
+  color: var(--danger);
+}
+
+.tl-text small {
+  flex-basis: 100%;
+  font-size: var(--t-xs);
+  overflow-wrap: anywhere;
 }
 
 /* Admin ----------------------------------------------------------------- */
@@ -976,6 +1106,17 @@ button:disabled {
 
   .docs {
     display: none;
+  }
+
+  .views {
+    overflow-x: auto;
+    padding: 0 1rem;
+  }
+
+  .wallet-link {
+    flex: none;
+    margin-left: 0;
+    align-self: center;
   }
 
   .layout,

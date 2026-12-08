@@ -57,6 +57,8 @@ public class OrderServiceImpl implements OrderService {
       throw new InvalidOperationException("Cart is empty");
     }
     OrderEntity order = new OrderEntity(cart.getUser(), shippingAddress);
+    // What the customer typed becomes their default for the next order.
+    cart.getUser().changeShippingAddress(shippingAddress);
     List<ProductEntity> orderedProducts = new ArrayList<>();
     for (CartItemEntity cartItem : cart.getItems()) {
       ProductEntity product = cartItem.getProduct();
@@ -124,7 +126,11 @@ public class OrderServiceImpl implements OrderService {
     OrderEntity order = orderRepository.findById(orderId)
         .orElseThrow(() -> new ResourceNotFoundException("Order", orderId));
     securityUtils.assertAdmin();
-    order.markAsShipped(addressIfMissing);
+    // The address the customer gave wins; older orders fall back to the one in their profile.
+    String fallback = addressIfMissing != null && !addressIfMissing.isBlank()
+        ? addressIfMissing
+        : order.getUser().getShippingAddress();
+    order.markAsShipped(fallback);
     return orderMapper.toDto(orderRepository.save(order));
   }
 

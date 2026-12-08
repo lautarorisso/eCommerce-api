@@ -21,5 +21,10 @@ public interface UserService {
 
   UserDto getCurrentUser();
 
+  /** The caller's default shipping address, or null when they have not set one. */
+  String getShippingAddress();
+
+  String updateShippingAddress(String shippingAddress);
+
   UserDto restoreUser(Long userId);
 }

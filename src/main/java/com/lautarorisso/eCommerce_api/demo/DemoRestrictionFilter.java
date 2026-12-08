@@ -42,7 +42,7 @@ public class DemoRestrictionFilter extends OncePerRequestFilter {
   private boolean isUserManagement(HttpServletRequest request) {
     String uri = request.getRequestURI();
     boolean usersPath = "/api/users".equals(uri) || uri.startsWith("/api/users/");
-    return usersPath && !"/api/users/me".equals(uri) && !"OPTIONS".equalsIgnoreCase(request.getMethod());
+    return usersPath && !"/api/users/me".equals(uri) && !"/api/users/me/address".equals(uri) && !"OPTIONS".equalsIgnoreCase(request.getMethod());
   }
 
   private boolean isDemoAdmin() {

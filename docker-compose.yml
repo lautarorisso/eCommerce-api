@@ -37,6 +37,7 @@ services:
       DMH_CLIENT_ID: ${DMH_CLIENT_ID:-mostrador}
       DMH_CLIENT_SECRET: ${DMH_CLIENT_SECRET:-}
       DMH_WEBHOOK_SECRET: ${DMH_WEBHOOK_SECRET:-}
+      DMH_WALLET_URL: ${DMH_WALLET_URL:-http://localhost:4321}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
       JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required (min 32 chars), copy .env.example to .env and set it}"
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
