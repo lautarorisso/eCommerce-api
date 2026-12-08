@@ -182,6 +182,9 @@ public class DmhGateway implements PaymentGateway {
       if (e.getStatusCode().value() == 404) {
         throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment not found in the wallet");
       }
+      if (e.getStatusCode().value() == 503) {
+        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment provider is starting, try again in a few seconds");
+      }
       throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Payment provider error (" + e.getStatusCode().value() + ")");
     } catch (ResourceAccessException e) {
       log.error("Digital Money House unreachable: {}", e.getMessage());

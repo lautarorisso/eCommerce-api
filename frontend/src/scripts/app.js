@@ -106,6 +106,7 @@ const KNOWN_ERRORS = [
   [/Payments are not configured/, () => 'Los pagos no están configurados en este servidor: falta conectar la billetera Digital Money House.'],
   [/Payment not found in the wallet/, () => 'La billetera no encuentra ese pago.'],
   [/Payment provider error \(409\)/, () => 'La billetera rechazó la operación: el pago ya no está aprobado o la tienda no tiene saldo para devolverlo.'],
+  [/Payment provider is starting/, () => 'La billetera Digital Money House está arrancando. Probá de nuevo en unos segundos.'],
   [/Payment provider/, () => 'La billetera Digital Money House no respondió. Probá de nuevo en un momento.'],
   [/Only paid, shipped or delivered orders can be refunded/, () => 'Solo se pueden reembolsar pedidos pagados, despachados o entregados.'],
   [/Demo data is being restored/, () => 'La demo se está reiniciando. Probá de nuevo en unos segundos.'],
