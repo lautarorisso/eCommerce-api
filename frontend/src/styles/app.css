@@ -800,6 +800,17 @@ button:disabled {
   }
 }
 
+/* Between phone and wide desktop the stock bar drops to its own line, so the name keeps room. */
+@media (max-width: 64rem) {
+  .product {
+    grid-template-columns: minmax(0, 1fr) 6.5rem auto;
+  }
+
+  .product .ledger {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 48rem) {
   .bar {
     grid-template-columns: 1fr auto;
@@ -917,6 +928,16 @@ button:disabled {
   gap: 0.9rem;
   align-items: center;
   min-width: 0;
+}
+
+/* The name column may shrink below its text width, so long names wrap instead of pushing into the price. */
+.info > div {
+  min-width: 0;
+}
+
+.product h3,
+.product p {
+  overflow-wrap: anywhere;
 }
 
 .thumb {
