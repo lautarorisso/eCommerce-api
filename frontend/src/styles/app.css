@@ -150,9 +150,11 @@ select {
 .who-label {
   color: var(--bar-muted);
   margin-right: 0.4rem;
+  white-space: nowrap;
 }
 
 .seg {
+  white-space: nowrap;
   padding: 0.35rem 0.75rem;
   border: 1px solid var(--bar-line);
   border-radius: var(--radius-ctl);
@@ -169,6 +171,7 @@ select {
 /* Section tabs ---------------------------------------------------------- */
 
 .views {
+  scrollbar-width: thin;
   display: flex;
   gap: 1.5rem;
   align-items: baseline;
@@ -178,6 +181,8 @@ select {
 }
 
 .view-tab {
+  flex: none;
+  white-space: nowrap;
   padding: 0.85rem 0 0.7rem;
   border: 0;
   border-bottom: 3px solid transparent;
@@ -784,6 +789,54 @@ button:disabled {
 
 /* Responsive ------------------------------------------------------------ */
 
+/* The search box moves to its own row before the header gets crowded. */
+@media (max-width: 72rem) {
+  .bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Product rows follow the width of the list, not of the window: next to the sidebar and
+   the cart the list can be narrow even on a wide screen. */
+.products {
+  container-type: inline-size;
+}
+
+@container (max-width: 46rem) {
+  .product {
+    grid-template-columns: minmax(0, 1fr) 6.5rem auto;
+  }
+
+  .product .ledger {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 38rem) {
+  .product {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .product .buy {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 24rem) {
+  .product {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .product .price {
+    text-align: left;
+  }
+}
+
 @media (max-width: 72rem) {
   .layout {
     grid-template-columns: 13rem minmax(0, 1fr);
@@ -800,20 +853,9 @@ button:disabled {
   }
 }
 
-/* Between phone and wide desktop the stock bar drops to its own line, so the name keeps room. */
-@media (max-width: 64rem) {
-  .product {
-    grid-template-columns: minmax(0, 1fr) 6.5rem auto;
-  }
-
-  .product .ledger {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 48rem) {
   .bar {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     padding: 0.9rem 1rem;
     gap: 0.75rem;
   }
@@ -862,6 +904,8 @@ button:disabled {
   .who {
     grid-column: 1 / -1;
     justify-self: start;
+    flex-wrap: wrap;
+    row-gap: 0.4rem;
   }
 
   .views {
@@ -878,18 +922,6 @@ button:disabled {
   .layout[data-view='admin'] {
     grid-template-columns: minmax(0, 1fr);
     padding: 1rem;
-  }
-
-  .product {
-    grid-template-columns: 1fr auto;
-  }
-
-  .ledger {
-    grid-column: 1 / -1;
-  }
-
-  .buy {
-    grid-column: 1 / -1;
   }
 
   .ship,
@@ -937,7 +969,7 @@ button:disabled {
 
 .product h3,
 .product p {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .thumb {
@@ -1043,6 +1075,7 @@ button:disabled {
 /* Account ---------------------------------------------------------------- */
 
 .account {
+  white-space: nowrap;
   background: none;
   border: 0;
   padding: 0.25rem 0.4rem;
@@ -1302,3 +1335,36 @@ button:disabled {
   color: var(--ink);
   font: inherit;
 }
+
+/* Order page table ------------------------------------------------------- */
+
+.table-scroll {
+  overflow-x: auto;
+  margin-bottom: 1.25rem;
+}
+
+.table-scroll .order-items {
+  margin-bottom: 0;
+}
+
+@media (max-width: 30rem) {
+  .order-items .unit {
+    display: none;
+  }
+
+  .order-items th,
+  .order-items td {
+    padding: 0.5rem 0.6rem;
+  }
+}
+
+@media (max-width: 24rem) {
+  .mark {
+    font-size: var(--t-lg);
+  }
+
+  .bar .theme-toggle {
+    padding-inline: 0.5rem;
+  }
+}
+
