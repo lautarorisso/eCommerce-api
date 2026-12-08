@@ -136,7 +136,7 @@ class ECommerceApiIntegrationTest {
 
     mockMvc.perform(post("/api/orders")
             .header("Authorization", "Bearer " + userToken)
-            .param("cartId", String.valueOf(cartId).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}"))
+            .param("cartId", String.valueOf(cartId)).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}")
             .accept(MediaType.APPLICATION_JSON))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.status").value("PENDING"));
@@ -246,7 +246,7 @@ class ECommerceApiIntegrationTest {
             .param("productId", String.valueOf(productId)).param("quantity", "2"))
         .andExpect(status().isCreated());
     String order = mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + userToken)
-            .param("cartId", String.valueOf(cartId).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}")))
+            .param("cartId", String.valueOf(cartId)).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}"))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.reservationExpiresAt").isNotEmpty())
         .andReturn().getResponse().getContentAsString();

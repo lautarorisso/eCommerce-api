@@ -208,7 +208,7 @@ class PostgresIntegrationTest {
 
     long orderId = firstLong(body(mockMvc.perform(post("/api/orders")
         .header("Authorization", "Bearer " + token)
-        .param("cartId", String.valueOf(cartId).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}")))
+        .param("cartId", String.valueOf(cartId)).contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"Calle Falsa 123, CABA\"}"))
         .andExpect(status().isCreated())), "id");
 
     mockMvc.perform(patch("/api/orders/" + orderId + "/cancel")
