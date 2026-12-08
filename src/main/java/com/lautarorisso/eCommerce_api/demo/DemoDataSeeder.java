@@ -64,6 +64,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         continue;
       }
       ProductEntity product = new ProductEntity(item.name(), item.description(), item.price(), item.stock());
+      product.setImageUrl(item.image());
       CategoryEntity category = categoryRepository.findByName(item.category())
           .orElseGet(() -> categoryRepository.save(new CategoryEntity(item.category())));
       product.changeCategory(category);

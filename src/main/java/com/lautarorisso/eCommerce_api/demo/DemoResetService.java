@@ -43,8 +43,8 @@ public class DemoResetService {
     String placeholders = String.join(", ", names.stream().map(n -> "?").toList());
     jdbc.update("DELETE FROM products WHERE name NOT IN (" + placeholders + ")", names.toArray());
     for (DemoCatalog.Item item : DemoCatalog.ITEMS) {
-      List<Object> args = new ArrayList<>(List.of(item.description(), item.price(), item.stock(), item.name()));
-      jdbc.update("UPDATE products SET description = ?, unit_price = ?, stock = ?, reserved_stock = 0, sold_stock = 0, "
+      List<Object> args = new ArrayList<>(List.of(item.description(), item.price(), item.stock(), item.image(), item.name()));
+      jdbc.update("UPDATE products SET description = ?, unit_price = ?, stock = ?, image_url = ?, reserved_stock = 0, sold_stock = 0, "
           + "deleted_at = NULL, version = COALESCE(version, 0) + 1 WHERE name = ?", args.toArray());
     }
     seeder.run();

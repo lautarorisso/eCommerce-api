@@ -31,5 +31,8 @@ public record ProductDto(
     Long categoryId,
 
     @Schema(description = "Category name", example = "Electronics")
-    String categoryName) {
+    String categoryName,
+
+    @Schema(description = "Product image URL, if any", example = "/img/products/mouse.svg")
+    String imageUrl) {
 }

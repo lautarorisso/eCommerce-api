@@ -46,6 +46,8 @@ public class ProductEntity {
   /** Deducted for good (payment confirmed). */
   @Column(nullable = false)
   private Integer soldStock = 0;
+  @Column(name = "image_url", length = 300)
+  private String imageUrl;
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "category_id")
   private CategoryEntity category;
@@ -55,6 +57,10 @@ public class ProductEntity {
 
   @Version
   private Long version;
+
+  public void setImageUrl(String imageUrl) {
+    this.imageUrl = imageUrl;
+  }
 
   public ProductEntity(String name, String description, BigDecimal unitPrice, Integer stock) {
     if (name == null || name.isBlank()) {

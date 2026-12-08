@@ -234,7 +234,10 @@ function createProductRow(product) {
   row.className = 'product';
   row.dataset.id = product.id;
   row.innerHTML = `
-    <div><h3></h3><p></p></div>
+    <div class="info">
+      <img class="thumb" alt="" loading="lazy" />
+      <div><h3><a></a></h3><p></p></div>
+    </div>
     <div class="price"></div>
     <div class="ledger">
       <div class="ledger-bar" aria-hidden="true"><i class="avail"></i><i class="resv"></i><i class="sold"></i></div>
@@ -251,7 +254,12 @@ function updateProductRow(row, product) {
   const available = product.stock ?? 0;
   const reserved = product.reservedStock ?? 0;
   const sold = product.soldStock ?? 0;
-  $('h3', row).textContent = product.name;
+  const link = $('h3 a', row);
+  link.textContent = product.name;
+  link.href = `#producto/${product.id}`;
+  const thumb = $('img', row);
+  thumb.hidden = !product.imageUrl;
+  if (product.imageUrl) thumb.src = product.imageUrl;
   $('p', row).textContent = [product.categoryName, product.description].filter(Boolean).join('. ');
   $('.price', row).textContent = formatMoney(product.unitPrice);
   const [a, r, s] = row.querySelectorAll('.ledger-bar i');
@@ -527,6 +535,9 @@ async function createProduct(form) {
 
 function showView(view) {
   state.view = view;
+  if (view !== 'product' && location.hash.startsWith('#producto/')) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
   document.querySelectorAll('.view-tab').forEach((tab) => {
     if (tab.dataset.view === view) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
@@ -536,6 +547,54 @@ function showView(view) {
   $('.layout').dataset.view = view;
   if (view === 'orders') loadOrders();
   if (view === 'admin') loadAdmin();
+}
+
+// Product page -------------------------------------------------------------
+// The product page lives in the URL (#producto/ID), so back and forward work and a reload keeps it.
+
+function route() {
+  const match = location.hash.match(/^#producto\/(\d+)$/);
+  if (match) showProduct(Number(match[1]));
+  else if (state.view === 'product') showView('catalog');
+}
+
+async function showProduct(id) {
+  showView('product');
+  $('#product').innerHTML = '<p class="empty">Cargando producto…</p>';
+  try {
+    const product = await api('GET', `/api/products/${id}`, { auth: false });
+    if (state.view === 'product') renderProductPage(product);
+  } catch (error) {
+    $('#product').innerHTML = `<p class="empty">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderProductPage(product) {
+  const available = product.stock ?? 0;
+  const reserved = product.reservedStock ?? 0;
+  const sold = product.soldStock ?? 0;
+  const picture = product.imageUrl
+    ? `<img src="${escapeHtml(product.imageUrl)}" alt="${escapeHtml(product.name)}" />`
+    : '';
+  $('#product').innerHTML = `
+    <a class="back" href="#">Volver al catálogo</a>
+    <div class="detail">
+      <figure class="cover">${picture}</figure>
+      <div class="detail-info">
+        <p class="crumb">${escapeHtml(product.categoryName ?? '')}</p>
+        <h2>${escapeHtml(product.name)}</h2>
+        <p class="detail-price">${formatMoney(product.unitPrice)}</p>
+        <p class="detail-desc">${escapeHtml(product.description)}</p>
+        <div class="ledger">
+          <div class="ledger-bar" aria-hidden="true"><i class="avail" style="flex-grow:${Math.max(available, 0.0001)}"></i><i class="resv" style="flex-grow:${Math.max(reserved, 0.0001)}"></i><i class="sold" style="flex-grow:${Math.max(sold, 0.0001)}"></i></div>
+          <span class="ledger-text"><span><strong>${available}</strong> disponibles</span><span>${reserved} reservadas, ${sold} vendidas</span></span>
+        </div>
+        <form class="buy-detail" data-id="${product.id}" data-name="${escapeHtml(product.name)}">
+          <label>Cantidad <input type="number" name="quantity" min="1" max="${Math.max(available, 1)}" value="1" /></label>
+          <button type="submit" class="secondary" ${available === 0 ? 'disabled' : ''}>${available === 0 ? 'Sin stock' : 'Agregar al carrito'}</button>
+        </form>
+      </div>
+    </div>`;
 }
 
 // Theme ---------------------------------------------------------------------
@@ -602,6 +661,15 @@ function bindEvents() {
     addToCart(Number(row.dataset.id), quantity, row.dataset.name);
   });
 
+  $('#product').addEventListener('submit', (e) => {
+    const form = e.target.closest('.buy-detail');
+    if (!form) return;
+    e.preventDefault();
+    const quantity = Number(new FormData(form).get('quantity')) || 1;
+    addToCart(Number(form.dataset.id), quantity, form.dataset.name);
+  });
+  window.addEventListener('hashchange', route);
+
   $('#cart-body').addEventListener('click', (e) => {
     const button = e.target.closest('button[data-qty]');
     if (button) changeQuantity(Number(button.dataset.product), Number(button.dataset.qty));
@@ -648,6 +716,7 @@ async function start() {
   state.session = storage.read();
   renderSession();
   await Promise.all([loadCategories(), loadProducts()]);
+  route();
 
   if (state.session) {
     try {

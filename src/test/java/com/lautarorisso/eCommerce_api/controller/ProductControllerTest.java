@@ -39,7 +39,7 @@ class ProductControllerTest {
   private CustomUserDetailsService userDetailsService;
 
   private final ProductDto mouse = new ProductDto(1L, "Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100, 0, 0, 1L,
-      "Electronics");
+      "Electronics", null);
 
   @Test
   @DisplayName("POST /api/products - should create and return 201")
