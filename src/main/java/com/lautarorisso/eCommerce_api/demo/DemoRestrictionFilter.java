@@ -16,8 +16,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * The public demo admin can manage the catalog, shipping and metrics, but it cannot touch users
- * (create, edit, delete or restore), so nobody can lock out the demo accounts or mint new admins.
+ * The public demo admin can manage the catalog, shipping and metrics, but it cannot read or touch users:
+ * it would expose other visitors' data, and could lock out the demo account or mint new admins.
  */
 public class DemoRestrictionFilter extends OncePerRequestFilter {
 
@@ -30,19 +30,19 @@ public class DemoRestrictionFilter extends OncePerRequestFilter {
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
-    if (demoEnabled && isUserMutation(request) && isDemoAdmin()) {
+    if (demoEnabled && isUserManagement(request) && isDemoAdmin()) {
       Problems.write(request, response, HttpStatus.FORBIDDEN,
-          "The demo admin cannot create, modify or delete users");
+          "The demo admin cannot view or manage users");
       return;
     }
     chain.doFilter(request, response);
   }
 
-  private boolean isUserMutation(HttpServletRequest request) {
+  /** Everything under /api/users except the caller's own profile: the public admin must not see visitors. */
+  private boolean isUserManagement(HttpServletRequest request) {
     String uri = request.getRequestURI();
     boolean usersPath = "/api/users".equals(uri) || uri.startsWith("/api/users/");
-    return usersPath && !"GET".equalsIgnoreCase(request.getMethod())
-        && !"HEAD".equalsIgnoreCase(request.getMethod()) && !"OPTIONS".equalsIgnoreCase(request.getMethod());
+    return usersPath && !"/api/users/me".equals(uri) && !"OPTIONS".equalsIgnoreCase(request.getMethod());
   }
 
   private boolean isDemoAdmin() {

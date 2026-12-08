@@ -40,7 +40,7 @@ With `DEMO_MODE=true` (the default in `.env.example`):
 2. Add products to a cart, then `POST /api/orders?cartId=...&paymentMethod=CARD` to reserve the stock.
 3. `POST /api/orders/{orderId}/payment` returns a Mercado Pago checkout URL. This step needs `MP_ACCESS_TOKEN` (see below).
 
-The demo admin can manage products, restock, ship and deliver orders, and read sales metrics. It cannot manage users.
+Each customer demo login creates a separate visitor with its own cart and orders, so people trying the demo at the same time never see each other's data. The demo admin is shared: it can manage products and categories, restock, ship and deliver orders, and read sales metrics, but it cannot read or change users. The reset finds the demo catalog by a fixed key, so whatever visitors rename, delete or create is undone.
 
 **Postman.** A collection with every endpoint is generated on each push to `main` and published on the `postman` branch. In Postman, use **Import → Link** with:
 

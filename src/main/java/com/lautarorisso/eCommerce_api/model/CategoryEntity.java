@@ -33,6 +33,10 @@ public class CategoryEntity {
   @Column(name = "deleted_at")
   private LocalDateTime deletedAt;
 
+  /** Set only on the sandbox catalog: the demo reset identifies its rows by this key. */
+  @Column(name = "demo_key", length = 120, unique = true)
+  private String demoKey;
+
   @Version
   private Long version;
 
@@ -48,6 +52,10 @@ public class CategoryEntity {
       throw new IllegalArgumentException("Category name cannot be empty");
     }
     this.name = name;
+  }
+
+  public void markAsDemo(String demoKey) {
+    this.demoKey = demoKey;
   }
 
   public void softDelete() {

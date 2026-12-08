@@ -39,21 +39,42 @@ const escapeHtml = (value) =>
 
 // Session -----------------------------------------------------------------
 
+// One session per role, so switching to Admin and back keeps the same visitor, cart and orders.
+const STORAGE_KEY = 'mostrador.sessions';
+const roleKey = (role) => (role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER');
 const storage = {
-  read() {
+  load() {
     try {
-      return JSON.parse(sessionStorage.getItem('mostrador.session') || 'null');
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') ?? { active: null };
     } catch {
-      return null;
+      return { active: null };
     }
   },
-  write(value) {
+  save(all) {
     try {
-      if (value) sessionStorage.setItem('mostrador.session', JSON.stringify(value));
-      else sessionStorage.removeItem('mostrador.session');
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
     } catch {
       /* storage unavailable: the session lives only in memory */
     }
+  },
+  read() {
+    const all = this.load();
+    return all.active ? all[all.active] ?? null : null;
+  },
+  saved(role) {
+    return this.load()[roleKey(role)] ?? null;
+  },
+  write(session) {
+    const all = this.load();
+    all.active = roleKey(session.role);
+    all[all.active] = session;
+    this.save(all);
+  },
+  forget(role) {
+    const all = this.load();
+    delete all[roleKey(role)];
+    if (all.active === roleKey(role)) all.active = null;
+    this.save(all);
   },
 };
 
@@ -89,15 +110,12 @@ async function api(method, path, { query, body, auth = true, retry = true } = {}
   const data = text ? safeJson(text) : null;
   if (response.ok) return data;
 
-  // The demo accounts survive the 6-hour reset, but a token can expire: log in again once.
-  // An account created by the visitor is not renewed behind their back; they log in again.
+  // A token can expire, and the reset every 6 hours removes visitors: start a new demo session once.
   if (response.status === 401 && auth && state.session && retry) {
-    if (isDemoEmail(state.session.email)) {
-      await demoLogin(state.session.role === 'ADMIN' ? 'ADMIN' : 'CUSTOMER', { quiet: true });
-      return api(method, path, { query, body, auth, retry: false });
-    }
-    endSession();
-    throw new ApiError(401, 'Tu sesión venció. Volvé a iniciar sesión o entrá con una cuenta de demo.');
+    const role = roleKey(state.session.role);
+    storage.forget(role);
+    await demoLogin(role, { quiet: true });
+    return api(method, path, { query, body, auth, retry: false });
   }
   throw new ApiError(response.status, data?.detail || `La API respondió ${response.status}.`);
 }
@@ -142,16 +160,13 @@ function fail(error) {
 
 // Login ---------------------------------------------------------------------
 
-const DEMO_EMAILS = ['customer@demo.com', 'admin@demo.com'];
-const isDemoEmail = (email) => DEMO_EMAILS.includes(email);
-
-// Shared by the demo buttons, login and register: all three return the same AuthResponse.
 async function startSession(auth) {
   const session = { token: auth.token, userId: auth.userId, email: auth.email, role: auth.role, cartId: null };
   state.session = session;
+  // No automatic renewal here: a stale saved session must fail so the caller can start a new one.
   const [me, cart] = await Promise.all([
-    api('GET', '/api/users/me'),
-    api('GET', `/api/carts/user/${session.userId}`),
+    api('GET', '/api/users/me', { retry: false }),
+    api('GET', `/api/carts/user/${session.userId}`, { retry: false }),
   ]);
   state.me = me;
   session.cartId = cart.id;
@@ -159,16 +174,6 @@ async function startSession(auth) {
   storage.write(session);
   renderSession();
   renderCart();
-}
-
-function endSession() {
-  state.session = null;
-  state.me = null;
-  state.cart = null;
-  storage.write(null);
-  renderSession();
-  renderCart();
-  if (state.view !== 'catalog' && state.view !== 'product') showView('catalog');
 }
 
 // Redraws what depends on who is logged in.
@@ -181,6 +186,26 @@ async function afterSessionChange() {
 async function demoLogin(role, { quiet = false } = {}) {
   const auth = await api('POST', '/api/auth/demo-login', { body: { role }, auth: false });
   await startSession(auth);
+  announce(role, quiet);
+}
+
+// Goes back to the session this browser already has for the role, or starts a new one.
+async function switchRole(role) {
+  const saved = storage.saved(role);
+  if (!saved) {
+    await demoLogin(role);
+    return;
+  }
+  try {
+    await startSession(saved);
+    announce(role, false);
+  } catch {
+    storage.forget(role);
+    await demoLogin(role);
+  }
+}
+
+function announce(role, quiet) {
   if (!quiet) {
     notify(role === 'ADMIN'
       ? 'Entraste como administrador de prueba. El panel de administración ya está disponible.'
@@ -189,7 +214,7 @@ async function demoLogin(role, { quiet = false } = {}) {
 }
 
 async function ensureCustomer() {
-  if (!state.session) await demoLogin('CUSTOMER', { quiet: true });
+  if (!state.session) await switchRole('CUSTOMER');
 }
 
 function renderSession() {
@@ -198,90 +223,10 @@ function renderSession() {
     const active = (button.dataset.role === 'ADMIN' && role === 'ADMIN') || (button.dataset.role === 'CUSTOMER' && role === 'USER');
     button.setAttribute('aria-pressed', String(active));
   });
-  $('#account').textContent = state.session && !isDemoEmail(state.session.email)
-    ? (state.me?.username ?? state.session.email)
-    : 'Cuenta de prueba';
   const adminTab = $('.view-tab[data-view="admin"]');
   adminTab.hidden = role !== 'ADMIN';
   $('.view-tab[data-view="orders"]').textContent = role === 'ADMIN' ? 'Todos los pedidos' : 'Mis pedidos';
   if (role !== 'ADMIN' && state.view === 'admin') showView('catalog');
-}
-
-// Account dialog ------------------------------------------------------------
-// Register and login are real endpoints; the dialog says plainly that the account is a throwaway one.
-
-function openAccount(tab = 'register') {
-  const dialog = $('#account-dialog');
-  renderAccount(tab);
-  if (!dialog.open) dialog.showModal();
-}
-
-function renderAccount(tab) {
-  const body = $('#account-body');
-  if (state.session) {
-    const me = state.me ?? {};
-    const demo = isDemoEmail(state.session.email);
-    body.innerHTML = `
-      <h2 id="account-title">Tu sesión</h2>
-      <dl class="me">
-        <div><dt>Usuario</dt><dd>${escapeHtml(me.username ?? '')}</dd></div>
-        <div><dt>Email</dt><dd>${escapeHtml(me.email ?? state.session.email)}</dd></div>
-        <div><dt>Rol</dt><dd>${state.session.role === 'ADMIN' ? 'Administrador' : 'Cliente'}</dd></div>
-      </dl>
-      <p class="hint">${demo
-        ? 'Es una cuenta de demo compartida: no tiene contraseña y cualquiera puede entrar con ella.'
-        : 'Es una cuenta de prueba que creaste vos. Se borra en el próximo reinicio de la demo, cada 6 horas.'}</p>
-      <div class="dialog-actions">
-        <button type="button" class="secondary" data-logout>Salir</button>
-        <button type="button" class="quiet" data-close>Cerrar</button>
-      </div>`;
-    return;
-  }
-  const register = tab === 'register';
-  body.innerHTML = `
-    <h2 id="account-title">Cuenta de prueba</h2>
-    <p class="hint">No hace falta registrarse: Cliente y Admin entran al instante con cuentas de demo. Esto es para probar el registro y el login de la API. Podés usar un email inventado; la cuenta se borra en el próximo reinicio de la demo, cada 6 horas.</p>
-    <div class="tabs" role="group" aria-label="Elegí una opción">
-      <button type="button" data-tab="register" aria-pressed="${register}">Crear cuenta</button>
-      <button type="button" data-tab="login" aria-pressed="${!register}">Iniciar sesión</button>
-    </div>
-    <form class="form" data-auth="${register ? 'register' : 'login'}">
-      ${register ? '<label>Usuario <input name="username" required minlength="3" maxlength="50" autocomplete="username" /></label>' : ''}
-      <label>Email <input name="email" type="email" required maxlength="100" autocomplete="email" /></label>
-      <label>Contraseña <input name="password" type="password" required ${register ? 'minlength="6"' : ''} maxlength="100" autocomplete="${register ? 'new-password' : 'current-password'}" /></label>
-      ${register ? '<p class="hint">Mínimo 6 caracteres. Se guarda hasheada, pero no uses una contraseña real.</p>' : ''}
-      <div class="dialog-actions">
-        <button type="submit" class="primary">${register ? 'Crear cuenta y entrar' : 'Iniciar sesión'}</button>
-        <button type="button" class="quiet" data-close>Cerrar</button>
-      </div>
-    </form>`;
-}
-
-async function submitAuth(form) {
-  const kind = form.dataset.auth;
-  const data = Object.fromEntries(new FormData(form));
-  const button = $('button[type="submit"]', form);
-  button.disabled = true;
-  try {
-    const auth = await api('POST', `/api/auth/${kind}`, { body: data, auth: false });
-    await startSession(auth);
-    $('#account-dialog').close();
-    notify(kind === 'register'
-      ? `Creaste la cuenta ${state.me?.username ?? ''} y ya entraste. Se borra en el próximo reinicio de la demo.`
-      : `Entraste como ${state.me?.username ?? auth.email}.`, 'ok');
-    await afterSessionChange();
-  } catch (error) {
-    const old = $('.form-error', form);
-    if (old) old.remove();
-    const message = error.status === 401
-      ? 'El email o la contraseña no coinciden.'
-      : error.status === 429
-        ? 'Demasiados intentos seguidos. Esperá un minuto y probá de nuevo.'
-        : error.message;
-    button.insertAdjacentHTML('beforebegin', `<p class="form-error" role="alert">${escapeHtml(message)}</p>`);
-  } finally {
-    button.disabled = false;
-  }
 }
 
 // Catalog -------------------------------------------------------------------
@@ -427,7 +372,7 @@ function renderCart() {
   if (!state.session || state.session.role === 'ADMIN') {
     body.innerHTML = state.session
       ? '<p class="hint">Entraste como administrador. Para comprar, entrá como cliente.</p>'
-      : '<p class="hint">Agregá un producto y entrás automáticamente como cliente de prueba. No hace falta registrarse.</p>';
+      : '<p class="hint">Preparando tu carrito…</p>';
     return;
   }
   if (!items.length) {
@@ -935,22 +880,6 @@ function bindEvents() {
   });
   window.addEventListener('hashchange', route);
 
-  $('#account').addEventListener('click', () => openAccount());
-  $('#account-dialog').addEventListener('click', (e) => {
-    if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close();
-    const tab = e.target.closest('[data-tab]');
-    if (tab) renderAccount(tab.dataset.tab);
-    if (e.target.closest('[data-logout]')) {
-      e.currentTarget.close();
-      endSession();
-      notify('Saliste de la cuenta.', 'ok');
-    }
-  });
-  $('#account-dialog').addEventListener('submit', (e) => {
-    e.preventDefault();
-    submitAuth(e.target);
-  });
-
   $('#admin-products').addEventListener('submit', (e) => {
     e.preventDefault();
     adminProductAction(e.target, 'save');
@@ -983,7 +912,7 @@ function bindEvents() {
 
   document.querySelectorAll('.seg[data-role]').forEach((button) =>
     button.addEventListener('click', () => {
-      demoLogin(button.dataset.role).then(afterSessionChange).catch(fail);
+      switchRole(button.dataset.role).then(afterSessionChange).catch(fail);
     }));
   document.querySelectorAll('.view-tab').forEach((tab) => tab.addEventListener('click', () => showView(tab.dataset.view)));
 
@@ -1021,20 +950,24 @@ async function start() {
   await Promise.all([loadCategories(), loadProducts()]);
   route();
 
-  if (state.session) {
-    try {
-      // /users/me confirms the stored token still works and says who is logged in.
-      const [me, cart] = await Promise.all([
-        api('GET', '/api/users/me'),
-        api('GET', `/api/carts/user/${state.session.userId}`),
-      ]);
-      state.me = me;
-      state.cart = cart;
-      renderSession();
-    } catch {
-      endSession();
+  // Every visit starts inside the demo: the saved session if it still works, otherwise a new customer.
+  try {
+    const saved = state.session;
+    let resumed = false;
+    if (saved) {
+      try {
+        await startSession(saved);
+        resumed = true;
+      } catch {
+        storage.forget(saved.role);
+      }
     }
+    if (!resumed) await demoLogin('CUSTOMER', { quiet: true });
+  } catch (error) {
+    state.session = null;
+    fail(error);
   }
+  renderSession();
   renderCart();
 
   // Mercado Pago sends the buyer back here with ?payment=success|failure|pending and appends

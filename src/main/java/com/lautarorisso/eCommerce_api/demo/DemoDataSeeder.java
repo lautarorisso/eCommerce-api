@@ -40,34 +40,45 @@ public class DemoDataSeeder implements CommandLineRunner {
   @Transactional
   @Override
   public void run(String... args) {
-    seedUsers();
+    seedAdmin();
     seedCatalog();
   }
 
-  private void seedUsers() {
-    createUserIfMissing("demo-customer", DemoAccounts.CUSTOMER_EMAIL, Role.USER);
-    createUserIfMissing("demo-admin", DemoAccounts.ADMIN_EMAIL, Role.ADMIN);
-  }
-
-  private void createUserIfMissing(String username, String email, Role role) {
-    if (userRepository.existsByEmail(email)) {
+  private void seedAdmin() {
+    if (userRepository.existsByEmail(DemoAccounts.ADMIN_EMAIL)) {
       return;
     }
-    UserEntity user = userRepository.save(
-        new UserEntity(username, email, passwordEncoder.encode(UUID.randomUUID().toString()), role));
-    cartRepository.save(new CartEntity(user));
+    UserEntity admin = userRepository.save(new UserEntity("demo-admin", DemoAccounts.ADMIN_EMAIL,
+        passwordEncoder.encode(UUID.randomUUID().toString()), Role.ADMIN));
+    cartRepository.save(new CartEntity(admin));
   }
 
+  /**
+   * Creates what is missing and tags the catalog with its demo keys. A database from before the keys existed
+   * is adopted by name the first time.
+   */
   private void seedCatalog() {
-    for (DemoCatalog.Item item : DemoCatalog.ITEMS) {
-      if (productRepository.existsByName(item.name())) {
+    for (String name : DemoCatalog.categories()) {
+      String key = DemoCatalog.key(name);
+      if (categoryRepository.findByDemoKey(key).isPresent()) {
         continue;
       }
-      ProductEntity product = new ProductEntity(item.name(), item.description(), item.price(), item.stock());
-      product.setImageUrl(item.image());
-      CategoryEntity category = categoryRepository.findByName(item.category())
-          .orElseGet(() -> categoryRepository.save(new CategoryEntity(item.category())));
-      product.changeCategory(category);
+      CategoryEntity category = categoryRepository.findByName(name).orElseGet(() -> new CategoryEntity(name));
+      category.markAsDemo(key);
+      categoryRepository.save(category);
+    }
+    for (DemoCatalog.Item item : DemoCatalog.ITEMS) {
+      String key = DemoCatalog.key(item.name());
+      if (productRepository.findByDemoKey(key).isPresent()) {
+        continue;
+      }
+      ProductEntity product = productRepository.findByName(item.name()).orElseGet(() -> {
+        ProductEntity created = new ProductEntity(item.name(), item.description(), item.price(), item.stock());
+        created.setImageUrl(item.image());
+        created.changeCategory(categoryRepository.findByDemoKey(DemoCatalog.key(item.category())).orElseThrow());
+        return created;
+      });
+      product.markAsDemo(key);
       productRepository.save(product);
     }
   }

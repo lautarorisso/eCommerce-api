@@ -48,6 +48,10 @@ public class ProductEntity {
   private Integer soldStock = 0;
   @Column(name = "image_url", length = 300)
   private String imageUrl;
+
+  /** Set only on the sandbox catalog: the demo reset identifies its rows by this key. */
+  @Column(name = "demo_key", length = 120, unique = true)
+  private String demoKey;
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "category_id")
   private CategoryEntity category;
@@ -170,6 +174,10 @@ public class ProductEntity {
     }
     this.reservedStock -= quantity;
     this.soldStock += quantity;
+  }
+
+  public void markAsDemo(String demoKey) {
+    this.demoKey = demoKey;
   }
 
   public void softDelete() {

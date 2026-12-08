@@ -12,7 +12,7 @@ import '../styles/app.css';
     // Applied before the first paint so the page never flashes the wrong theme.
     try {
       var saved = localStorage.getItem('mostrador.theme');
-      document.documentElement.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
     } catch (e) {}
   </script>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -29,9 +29,8 @@ import '../styles/app.css';
     </label>
     <div class="who" role="group" aria-label="Entrar como">
       <span class="who-label">Entrar como</span>
-      <button type="button" class="seg" data-role="CUSTOMER" aria-pressed="false">Cliente</button>
+      <button type="button" class="seg" data-role="CUSTOMER" aria-pressed="true">Cliente</button>
       <button type="button" class="seg" data-role="ADMIN" aria-pressed="false">Admin</button>
-      <button type="button" id="account" class="account">Cuenta de prueba</button>
     </div>
     <button type="button" id="theme" class="seg theme-toggle" aria-pressed="false">Modo oscuro</button>
   </header>
@@ -44,10 +43,6 @@ import '../styles/app.css';
   </nav>
 
   <div id="notice" class="notice" role="status" hidden></div>
-
-  <dialog id="account-dialog" class="account-dialog" aria-labelledby="account-title">
-    <div id="account-body"></div>
-  </dialog>
 
   <main class="layout" data-view="catalog">
     <aside class="filters" aria-label="Filtros">
