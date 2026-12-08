@@ -121,6 +121,17 @@ class DmhGatewayTest {
   }
 
   @Test
+  @DisplayName("a wallet that is still starting is reported as such")
+  void walletStarting() {
+    expectToken("t1");
+    server.expect(requestTo(API + "/payments/pay-1")).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+
+    ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> gateway.getPayment("pay-1"));
+    assertEquals(HttpStatus.BAD_GATEWAY, error.getStatusCode());
+    assertEquals("Payment provider is starting, try again in a few seconds", error.getReason());
+  }
+
+  @Test
   @DisplayName("without the client secret payments answer 503")
   void notConfigured() {
     DmhGateway unconfigured = new DmhGateway(RestClient.builder(), API, TOKEN, "mostrador", "", "http://shop");
