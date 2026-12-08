@@ -158,7 +158,7 @@ async function ensureCustomer() {
 
 function renderSession() {
   const role = state.session?.role;
-  document.querySelectorAll('.seg').forEach((button) => {
+  document.querySelectorAll('.seg[data-role]').forEach((button) => {
     const active = (button.dataset.role === 'ADMIN' && role === 'ADMIN') || (button.dataset.role === 'CUSTOMER' && role === 'USER');
     button.setAttribute('aria-pressed', String(active));
   });
@@ -681,7 +681,7 @@ function bindEvents() {
     checkout(new FormData(e.target).get('method')).finally(() => (button.disabled = false));
   });
 
-  document.querySelectorAll('.seg').forEach((button) =>
+  document.querySelectorAll('.seg[data-role]').forEach((button) =>
     button.addEventListener('click', () => {
       demoLogin(button.dataset.role)
         .then(() => (state.view === 'catalog' ? loadProducts() : showView(state.view)))
