@@ -1,6 +1,7 @@
 package com.lautarorisso.eCommerce_api.demo;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.util.List;
 
 /**
@@ -48,6 +49,17 @@ public final class DemoCatalog {
       new Item("Juguetes", "Juego de estrategia de mesa", "De 2 a 4 jugadores, 45 minutos. Fácil de aprender y difícil de dominar.", "32000.00", 30, "/img/products/juego-de-estrategia-de-mesa.svg"),
       new Item("Salud y belleza", "Crema hidratante facial", "Crema hidratante diaria con ácido hialurónico, 50 ml.", "18900.00", 55, "/img/products/crema-hidratante-facial.svg"),
       new Item("Salud y belleza", "Sérum de vitamina C", "Sérum iluminador con 10% de vitamina C, 30 ml.", "24900.00", 45, "/img/products/serum-de-vitamina-c.svg"));
+
+  /** Category names of the catalog, in the order they are first used. */
+  public static List<String> categories() {
+    return ITEMS.stream().map(Item::category).distinct().toList();
+  }
+
+  /** Stable key derived from a name: lowercase ASCII words joined by hyphens. */
+  public static String key(String name) {
+    String ascii = Normalizer.normalize(name, Normalizer.Form.NFKD).replaceAll("\\p{M}", "");
+    return ascii.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+  }
 
   private DemoCatalog() {
   }

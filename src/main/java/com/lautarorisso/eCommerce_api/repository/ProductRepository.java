@@ -13,6 +13,10 @@ import com.lautarorisso.eCommerce_api.model.ProductEntity;
 public interface ProductRepository extends JpaRepository<ProductEntity, Long>, JpaSpecificationExecutor<ProductEntity> {
   boolean existsByName(String name);
 
+  Optional<ProductEntity> findByDemoKey(String demoKey);
+
+  Optional<ProductEntity> findByName(String name);
+
   long countByStockLessThanEqual(int stock);
 
   @Query("select coalesce(sum(p.stock), 0), coalesce(sum(p.reservedStock), 0), coalesce(sum(p.soldStock), 0) from ProductEntity p")

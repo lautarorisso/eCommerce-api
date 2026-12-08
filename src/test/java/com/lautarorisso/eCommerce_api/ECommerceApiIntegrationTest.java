@@ -208,6 +208,8 @@ class ECommerceApiIntegrationTest {
         .andExpect(jsonPath("$.totalElements").value(org.hamcrest.Matchers.greaterThanOrEqualTo(30)));
 
     mockMvc.perform(get("/api/users").header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + adminToken))
         .andExpect(status().isOk());
     mockMvc.perform(post("/api/users")
             .header("Authorization", "Bearer " + adminToken)
@@ -321,11 +323,67 @@ class ECommerceApiIntegrationTest {
     org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM orders", Integer.class));
     org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM products WHERE name = 'ResetExtraProduct'", Integer.class));
     org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = 'temp@example.com'", Integer.class));
-    org.junit.jupiter.api.Assertions.assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class));
     org.junit.jupiter.api.Assertions.assertEquals(30, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
     org.junit.jupiter.api.Assertions.assertEquals(50, jdbc.queryForObject("SELECT stock FROM products WHERE name = 'Parlante Bluetooth'", Integer.class));
     org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT sold_stock FROM products WHERE name = 'Parlante Bluetooth'", Integer.class));
     mockMvc.perform(post("/api/auth/demo-login")).andExpect(status().isOk());
+  }
+
+  @Test
+  @DisplayName("Demo login - every customer login is a separate visitor with its own cart")
+  void demoLogin_customersAreIsolated() throws Exception {
+    String first = mockMvc.perform(post("/api/auth/demo-login")).andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString();
+    String second = mockMvc.perform(post("/api/auth/demo-login")).andExpect(status().isOk())
+        .andReturn().getResponse().getContentAsString();
+    long firstId = extractJsonLong(first, "userId");
+    long secondId = extractJsonLong(second, "userId");
+    org.junit.jupiter.api.Assertions.assertNotEquals(firstId, secondId);
+
+    String firstToken = first.split("\"token\":\"")[1].split("\"")[0];
+    mockMvc.perform(get("/api/carts/user/" + firstId).header("Authorization", "Bearer " + firstToken))
+        .andExpect(status().isOk());
+    // A visitor cannot read another visitor's cart.
+    mockMvc.perform(get("/api/carts/user/" + secondId).header("Authorization", "Bearer " + firstToken))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName("Reset survives visitors deleting, re-creating and renaming catalog products and categories")
+  void demoReset_survivesVisitorChanges() throws Exception {
+    String adminToken = createAdminAndLogin();
+    long speaker = jdbc.queryForObject("SELECT id FROM products WHERE demo_key = 'parlante-bluetooth'", Long.class);
+    long keyboard = jdbc.queryForObject("SELECT id FROM products WHERE demo_key = 'teclado-mecanico-75-switches-red'", Long.class);
+    long ropa = jdbc.queryForObject("SELECT id FROM categories WHERE demo_key = 'ropa'", Long.class);
+
+    // Delete a catalog product and publish a new one with the same name.
+    mockMvc.perform(delete("/api/products/" + speaker).header("Authorization", "Bearer " + adminToken))
+        .andExpect(status().isNoContent());
+    createProduct(adminToken, "Parlante Bluetooth", 3);
+    // Rename another one, and a category, and add a category of their own.
+    mockMvc.perform(patch("/api/products/" + keyboard).header("Authorization", "Bearer " + adminToken)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Cualquier cosa\"}"))
+        .andExpect(status().isOk());
+    mockMvc.perform(patch("/api/categories/" + ropa).header("Authorization", "Bearer " + adminToken)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Otra cosa\"}"))
+        .andExpect(status().isOk());
+    mockMvc.perform(post("/api/categories").header("Authorization", "Bearer " + adminToken)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Categoria visitante\"}"))
+        .andExpect(status().isCreated());
+
+    demoResetService.reset();
+
+    org.junit.jupiter.api.Assertions.assertEquals(30, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(8, jdbc.queryForObject("SELECT COUNT(*) FROM categories", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(speaker, jdbc.queryForObject(
+        "SELECT id FROM products WHERE name = 'Parlante Bluetooth' AND deleted_at IS NULL", Long.class));
+    org.junit.jupiter.api.Assertions.assertEquals("Teclado mecánico 75% - switches Red", jdbc.queryForObject(
+        "SELECT name FROM products WHERE id = ?", String.class, keyboard));
+    org.junit.jupiter.api.Assertions.assertEquals("Ropa", jdbc.queryForObject(
+        "SELECT name FROM categories WHERE id = ?", String.class, ropa));
+    // A second reset in a row must also work.
+    demoResetService.reset();
   }
 
   @Test

@@ -15,5 +15,6 @@ public interface ProductMapper {
 
   @Mapping(target = "category", ignore = true)
   @Mapping(target = "imageUrl", ignore = true)
+  @Mapping(target = "demoKey", ignore = true)
   ProductEntity toEntity(CreateProductRequest request);
 }
