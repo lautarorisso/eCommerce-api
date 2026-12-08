@@ -40,6 +40,8 @@ public class UserEntity {
   @Enumerated(EnumType.STRING)
   @Column(nullable = false)
   private Role role;
+  @Column(name = "shipping_address", length = 500)
+  private String shippingAddress;
   @Column(name = "deleted_at")
   private LocalDateTime deletedAt;
   @Version
@@ -86,6 +88,14 @@ public class UserEntity {
     }
 
     this.email = newEmail;
+  }
+
+  /** The default address orders are sent to; a blank value is rejected rather than clearing it silently. */
+  public void changeShippingAddress(String newAddress) {
+    if (newAddress == null || newAddress.isBlank()) {
+      throw new IllegalArgumentException("Shipping address cannot be empty");
+    }
+    this.shippingAddress = newAddress.trim();
   }
 
   public void softDelete() {

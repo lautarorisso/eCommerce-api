@@ -52,9 +52,11 @@ public class DemoAuthService {
   private UserEntity createVisitor() {
     String id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     // No known password: the only way in is this endpoint.
-    UserEntity visitor = userRepository.save(new UserEntity("visitante-" + id,
+    UserEntity visitor = new UserEntity("visitante-" + id,
         "visitante-" + id + "@" + DemoAccounts.VISITOR_EMAIL_DOMAIN,
-        passwordEncoder.encode(UUID.randomUUID().toString()), Role.USER));
+        passwordEncoder.encode(UUID.randomUUID().toString()), Role.USER);
+    visitor.changeShippingAddress(DemoAccounts.VISITOR_ADDRESS);
+    userRepository.save(visitor);
     cartRepository.save(new CartEntity(visitor));
     return visitor;
   }

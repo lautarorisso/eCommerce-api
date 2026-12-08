@@ -49,6 +49,9 @@ public record OrderDto(
     @Schema(description = "Generated when the order is shipped", example = "MOS-7K2D9QXA4B")
     String trackingNumber,
 
+    @Schema(description = "When the payment was approved, in UTC")
+    Instant paidAt,
+
     @Schema(description = "When it was shipped, in UTC")
     Instant shippedAt,
 

@@ -67,7 +67,7 @@ class OrderServiceTest {
 
     product = new ProductEntity("Mouse", "Wireless mouse", BigDecimal.valueOf(29.99), 100);
 
-    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    orderDto = new OrderDto(1L, java.util.List.of(), BigDecimal.valueOf(59.98), OrderStatus.PENDING, null, 1L, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
   }
 
   @Test
@@ -86,6 +86,7 @@ class OrderServiceTest {
 
     assertNotNull(result);
     assertEquals(0, cart.getItems().size());
+    assertEquals("Calle Falsa 123", user.getShippingAddress());
     verify(orderRepository).save(any());
   }
 
@@ -163,6 +164,36 @@ class OrderServiceTest {
 
     assertThrows(IllegalStateException.class, () -> orderService.shipOrder(1L, null));
     verify(orderRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("shipOrder - an order without its own address ships to the customer's profile address")
+  void shipOrder_fallsBackToProfileAddress() {
+    var older = new OrderEntity(user);
+    older.markAsPaid();
+    user.changeShippingAddress("Mitre 10, Rosario");
+
+    when(orderRepository.findById(1L)).thenReturn(Optional.of(older));
+    when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+    doNothing().when(securityUtils).assertAdmin();
+
+    orderService.shipOrder(1L, null);
+
+    assertEquals("Mitre 10, Rosario", older.getShippingAddress());
+    assertEquals(OrderStatus.SHIPPED, older.getStatus());
+  }
+
+  @Test
+  @DisplayName("shipOrder - without any address it fails and the order stays paid")
+  void shipOrder_withoutAnyAddress_fails() {
+    var older = new OrderEntity(user);
+    older.markAsPaid();
+
+    when(orderRepository.findById(1L)).thenReturn(Optional.of(older));
+    doNothing().when(securityUtils).assertAdmin();
+
+    assertThrows(IllegalArgumentException.class, () -> orderService.shipOrder(1L, null));
+    assertEquals(OrderStatus.PAID, older.getStatus());
   }
 
   @Test

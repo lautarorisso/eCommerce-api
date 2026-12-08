@@ -139,6 +139,7 @@ Configuration comes from `.env` (see `.env.example`). Secrets have no default. E
 | `JWT_SECRET` | Yes | - | JWT signing key, at least 32 characters |
 | `DMH_CLIENT_SECRET` | For payments | - | The store's client secret in Digital Money House. Without it, the payment endpoint returns 503 |
 | `DMH_WEBHOOK_SECRET` | No | - | When set, webhook calls must carry a valid `x-signature` |
+| `DMH_WALLET_URL` | No | `http://localhost:4321` | Where the wallet frontend runs; the storefront's "Mi billetera" link opens it in a new tab |
 | `DMH_API_URL` | No | `http://host.docker.internal:8080/accounts-service` | Wallet API, through its gateway |
 | `DMH_TOKEN_URL` | No | `http://host.docker.internal:8081/realms/digital-money-house/protocol/openid-connect/token` | Wallet's Keycloak token endpoint |
 | `DMH_CLIENT_ID` | No | `mostrador` | The store's client id in the wallet |

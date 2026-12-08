@@ -204,7 +204,7 @@ public class OrderEntity {
     }
     if (shippingAddress == null || shippingAddress.isBlank()) {
       if (addressIfMissing == null || addressIfMissing.isBlank()) {
-        throw new IllegalArgumentException("Shipping address cannot be empty: this order has none, send one to ship it");
+        throw new IllegalArgumentException("Shipping address cannot be empty: the customer has not set one");
       }
       this.shippingAddress = addressIfMissing.trim();
     }

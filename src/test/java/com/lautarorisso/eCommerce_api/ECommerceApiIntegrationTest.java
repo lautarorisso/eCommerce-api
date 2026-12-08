@@ -324,6 +324,32 @@ class ECommerceApiIntegrationTest {
   }
 
   @Test
+  @DisplayName("The profile keeps the shipping address: it can be edited, and the address of an order becomes the default")
+  void shippingAddress_profileDefault() throws Exception {
+    String adminToken = createAdminAndLogin();
+    long productId = createProduct(adminToken, "AddressMouse", 5);
+    String userToken = createUserToken("addressed", "addressed@example.com");
+    String auth = "Bearer " + userToken;
+    mockMvc.perform(get("/api/users/me/address").header("Authorization", auth))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.shippingAddress").value(org.hamcrest.Matchers.nullValue()));
+    mockMvc.perform(put("/api/users/me/address").header("Authorization", auth)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\"   \"}"))
+        .andExpect(status().isBadRequest());
+    mockMvc.perform(put("/api/users/me/address").header("Authorization", auth)
+            .contentType(MediaType.APPLICATION_JSON).content("{\"shippingAddress\":\" Mitre 10, Rosario \"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.shippingAddress").value("Mitre 10, Rosario"));
+    long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", auth))
+        .andReturn().getResponse().getContentAsString(), "id");
+    orderTwoOf(userToken, userId, productId);
+    mockMvc.perform(get("/api/users/me/address").header("Authorization", auth))
+        .andExpect(jsonPath("$.shippingAddress").value("Calle Falsa 123, CABA"));
+    // Not part of the admin-only user management: no token, no address.
+    mockMvc.perform(get("/api/users/me/address")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   @DisplayName("Return: a refund during the return leaves revenue; receiving still refunds (idempotent) and restocks")
   void returnFlow_refundDuringReturn_andReceive() throws Exception {
     String adminToken = createAdminAndLogin();
