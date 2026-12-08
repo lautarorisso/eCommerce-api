@@ -1038,6 +1038,45 @@ function showView(view) {
   if (view === 'orders') loadOrders();
   if (view === 'admin') loadAdmin();
   if (view === 'profile') loadProfile();
+  rememberPlace();
+}
+
+// Moving between the store and the wallet happens in the same tab. Each app remembers where the visitor was, so
+// coming back lands on that page and not on the catalog.
+const PLACE_KEY = 'mostrador.place';
+
+function rememberPlace() {
+  try {
+    localStorage.setItem(PLACE_KEY, JSON.stringify({ view: state.view, hash: location.hash }));
+  } catch {
+    /* not remembered: coming back lands on the catalog */
+  }
+}
+
+/** Reopens the saved page when the wallet sends the visitor back with ?resume=1. Returns whether it did. */
+function resumePlace() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('resume')) return false;
+  params.delete('resume');
+  const query = params.toString();
+  history.replaceState(null, '', location.pathname + (query ? `?${query}` : '') + location.hash);
+  if (params.has('order')) return false; // coming back from a payment: that page comes first
+  let place = null;
+  try {
+    place = JSON.parse(localStorage.getItem(PLACE_KEY));
+  } catch {
+    /* nothing saved */
+  }
+  if (!place) return false;
+  if (/^#(producto|pedido)\/\d+$|^#perfil$/.test(place.hash ?? '')) {
+    location.hash = place.hash; // hashchange draws the product, the order or the profile
+    return true;
+  }
+  if (place.view === 'orders' || (place.view === 'admin' && state.session?.role === 'ADMIN')) {
+    showView(place.view);
+    return true;
+  }
+  return false;
 }
 
 // Profile -------------------------------------------------------------------
@@ -1317,7 +1356,10 @@ async function loadWalletLink() {
     const config = await api('GET', '/api/config', { auth: false });
     state.walletUrl = config.walletUrl;
     const link = $('#wallet-link');
-    link.href = config.walletUrl;
+    // ?resume=1 tells the wallet to reopen the page the visitor left there.
+    const target = new URL(config.walletUrl);
+    target.searchParams.set('resume', '1');
+    link.href = target.href;
     link.hidden = false;
   } catch {
     /* the link stays hidden: everything else works without it */
@@ -1353,6 +1395,7 @@ async function start() {
   }
   renderSession();
   renderCart();
+  resumePlace();
 
   // Digital Money House sends the buyer back here with ?order=<id>&payment=approved|rejected.
   const params = new URLSearchParams(location.search);
