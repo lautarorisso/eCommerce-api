@@ -311,7 +311,7 @@ class ECommerceApiIntegrationTest {
     long userId = extractJsonLong(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + userToken))
         .andReturn().getResponse().getContentAsString(), "id");
     orderTwoOf(userToken, userId, extra);
-    jdbc.update("UPDATE products SET stock = 1, sold_stock = 9 WHERE name = 'Bluetooth Speaker'");
+    jdbc.update("UPDATE products SET stock = 1, sold_stock = 9 WHERE name = 'Parlante Bluetooth'");
 
     demoResetService.reset();
 
@@ -320,8 +320,8 @@ class ECommerceApiIntegrationTest {
     org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = 'temp@example.com'", Integer.class));
     org.junit.jupiter.api.Assertions.assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM users", Integer.class));
     org.junit.jupiter.api.Assertions.assertEquals(30, jdbc.queryForObject("SELECT COUNT(*) FROM products", Integer.class));
-    org.junit.jupiter.api.Assertions.assertEquals(50, jdbc.queryForObject("SELECT stock FROM products WHERE name = 'Bluetooth Speaker'", Integer.class));
-    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT sold_stock FROM products WHERE name = 'Bluetooth Speaker'", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(50, jdbc.queryForObject("SELECT stock FROM products WHERE name = 'Parlante Bluetooth'", Integer.class));
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT sold_stock FROM products WHERE name = 'Parlante Bluetooth'", Integer.class));
     mockMvc.perform(post("/api/auth/demo-login")).andExpect(status().isOk());
   }
 
