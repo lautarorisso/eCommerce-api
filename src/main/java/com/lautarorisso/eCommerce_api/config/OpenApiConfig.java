@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
@@ -103,43 +104,20 @@ public class OpenApiConfig {
     }
   }
 
+  /** The detail each documented error status shows in its example; the title is the status' reason phrase. */
+  private static final Map<Integer, String> EXAMPLE_DETAILS = Map.of(
+      400, "Validation failed",
+      401, "Authentication is required",
+      403, "Access denied",
+      404, "Resource not found",
+      409, "The request conflicts with the current state of the resource",
+      429, "Too many attempts. Please try again later.",
+      503, "Payments are not configured: set DMH_CLIENT_SECRET");
+
   private static Map<String, Object> example(int status, String path) {
-    String title;
-    String detail;
-    switch (status) {
-      case 400 -> {
-        title = "Bad Request";
-        detail = "Validation failed";
-      }
-      case 401 -> {
-        title = "Unauthorized";
-        detail = "Authentication is required";
-      }
-      case 403 -> {
-        title = "Forbidden";
-        detail = "Access denied";
-      }
-      case 404 -> {
-        title = "Not Found";
-        detail = "Resource not found";
-      }
-      case 409 -> {
-        title = "Conflict";
-        detail = "The request conflicts with the current state of the resource";
-      }
-      case 429 -> {
-        title = "Too Many Requests";
-        detail = "Too many attempts. Please try again later.";
-      }
-      case 503 -> {
-        title = "Service Unavailable";
-        detail = "Payments are not configured: set DMH_CLIENT_SECRET";
-      }
-      default -> {
-        title = "Internal Server Error";
-        detail = "An unexpected error occurred";
-      }
-    }
+    HttpStatus known = EXAMPLE_DETAILS.containsKey(status) ? HttpStatus.resolve(status) : null;
+    String title = known != null ? known.getReasonPhrase() : HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase();
+    String detail = EXAMPLE_DETAILS.getOrDefault(status, "An unexpected error occurred");
     Map<String, Object> example = new LinkedHashMap<>();
     example.put("type", "about:blank");
     example.put("title", title);

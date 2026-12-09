@@ -1,9 +1,11 @@
 package com.lautarorisso.eCommerce_api.demo;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,8 @@ import lombok.extern.slf4j.Slf4j;
 public class DemoResetService {
 
   private final JdbcTemplate jdbc;
+  // For the IN lists: the driver binds each key, so the SQL text never depends on the data.
+  private final NamedParameterJdbcTemplate named;
   private final DemoDataSeeder seeder;
 
   /**
@@ -43,8 +47,7 @@ public class DemoResetService {
     List<String> categoryKeys = DemoCatalog.categories().stream().map(DemoCatalog::key).toList();
 
     // 1. Products created by visitors (or dropped from the catalog) go away.
-    jdbc.update("DELETE FROM products WHERE demo_key IS NULL OR demo_key NOT IN (" + marks(productKeys) + ")",
-        productKeys.toArray());
+    named.update("DELETE FROM products WHERE demo_key IS NULL OR demo_key NOT IN (:keys)", Map.of("keys", productKeys));
 
     // 2. Temporary unique names, so restoring the real names below never collides with a visitor's rename.
     jdbc.update("UPDATE products SET name = CONCAT('demo-reset-', id)");
@@ -55,8 +58,8 @@ public class DemoResetService {
       jdbc.update("UPDATE products SET category_id = (SELECT id FROM categories WHERE demo_key = ?) WHERE demo_key = ?",
           DemoCatalog.key(item.category()), DemoCatalog.key(item.name()));
     }
-    jdbc.update("DELETE FROM categories WHERE demo_key IS NULL OR demo_key NOT IN (" + marks(categoryKeys) + ")",
-        categoryKeys.toArray());
+    named.update("DELETE FROM categories WHERE demo_key IS NULL OR demo_key NOT IN (:keys)",
+        Map.of("keys", categoryKeys));
 
     // 4. Original names, prices, stock and images.
     for (String name : DemoCatalog.categories()) {
@@ -70,9 +73,5 @@ public class DemoResetService {
     }
     seeder.run();
     log.info("Demo data reset: orders cleared, stock and catalog restored");
-  }
-
-  private static String marks(List<?> values) {
-    return String.join(", ", values.stream().map(v -> "?").toList());
   }
 }
