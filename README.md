@@ -4,6 +4,25 @@ A Spring Boot e-commerce backend with a public sandbox: one-click demo accounts,
 
 The project is meant to show backend design choices: stock consistency under concurrency, idempotent payment handling, secure defaults, and a setup that runs with one command.
 
+| Catalog with live stock | Order timeline | Admin panel |
+|---|---|---|
+| ![Catalog: each product shows available, reserved and sold units](docs/img/catalogo.png) | ![An order's timeline, from payment to a refunded return](docs/img/pedido.png) | ![Admin panel with sales metrics and the store's wallet balance](docs/img/admin.png) |
+
+The storefront is in Spanish (the store is "Tienda"); the code and the API are in English.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    B[Browser] --> A["eCommerce API (Spring Boot)<br/>serves the storefront too"]
+    A --> P[(PostgreSQL)]
+    A -->|create payment, read it back| W[Digital Money House]
+    W -.->|signed webhook| A
+    B -->|confirms the payment| W
+```
+
+One container serves the API and the storefront (same origin, so no CORS in the browser). The wallet is a separate project with its own services, database and Keycloak.
+
 ## Highlights
 
 - **Stock that stays consistent.** Each product tracks available, reserved and sold units. Reservations expire (15 minutes for card or wallet, 24 hours for bank transfer) and a scheduled job releases them. Repeated webhooks, cancellations or expirations never release or deduct twice.
@@ -155,7 +174,9 @@ Configuration comes from `.env` (see `.env.example`). Secrets have no default. E
 
 ## Production
 
-The store runs next to Digital Money House on one free Oracle Cloud server, published through a Cloudflare Tunnel. See [docs/produccion.md](docs/produccion.md) (Spanish) for this repo's part and the wallet's [deploy guide](https://github.com/lautarorisso/digital-money-house/blob/main/deploy/README.md) for the whole setup.
+The project is ready for a server but not deployed. `docker-compose.prod.yml` publishes nothing on the server's public interface, adds a Cloudflare Tunnel, joins the wallet's network, caps the JVM heap and rotates logs. It also turns on the `prod` Spring profile ([`application-prod.properties`](src/main/resources/application-prod.properties)), which only changes behaviour: the client IP comes from the tunnel's headers, logs are JSON (ECS), SQL is never logged and the connection pool is small. Addresses and secrets still come from environment variables, and the production compose refuses to start without the ones that have local defaults.
+
+The guide in [docs/produccion.md](docs/produccion.md) (Spanish) covers this repo's part; the wallet's [deploy guide](https://github.com/lautarorisso/digital-money-house/blob/main/deploy/README.md) covers the whole server (Oracle Cloud Always Free, or any VPS with 8 GB).
 
 ## Testing
 

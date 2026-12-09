@@ -19,8 +19,16 @@ services:
     ports: !reset []
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx448m -XX:+UseSerialGC"
-      # cloudflared is the only proxy in front, so X-Forwarded-For carries the visitor's IP for the rate limits.
-      FORWARD_HEADERS_STRATEGY: native
+      # application-prod.properties: proxy headers, JSON logs, no SQL logging, smaller connection pool.
+      SPRING_PROFILES_ACTIVE: prod
+      # The local defaults point at localhost, which is wrong on the server: require them here.
+      DMH_CLIENT_SECRET: "${DMH_CLIENT_SECRET:?DMH_CLIENT_SECRET is required, see docs/produccion.md}"
+      DMH_WEBHOOK_SECRET: "${DMH_WEBHOOK_SECRET:?DMH_WEBHOOK_SECRET is required, see docs/produccion.md}"
+      DMH_API_URL: "${DMH_API_URL:?DMH_API_URL is required, see docs/produccion.md}"
+      DMH_TOKEN_URL: "${DMH_TOKEN_URL:?DMH_TOKEN_URL is required, see docs/produccion.md}"
+      DMH_WALLET_URL: "${DMH_WALLET_URL:?DMH_WALLET_URL is required, see docs/produccion.md}"
+      APP_BASE_URL: "${APP_BASE_URL:?APP_BASE_URL is required, see docs/produccion.md}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required, see docs/produccion.md}"
     extra_hosts: !reset []
     networks:
       backend:
