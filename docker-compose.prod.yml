@@ -1,0 +1,51 @@
+# Production overrides for one server (for example an Oracle Cloud Always Free VM) behind a Cloudflare Tunnel,
+# next to Digital Money House:
+#
+#   docker network create apps-shared          # once per server, shared with the wallet (skip it if it exists)
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# Nothing listens on the server's public interface: cloudflared opens an outbound tunnel and Cloudflare serves the
+# store over HTTPS. The store talks to the wallet's gateway and Keycloak, and receives its webhook, through the
+# apps-shared network.
+
+services:
+  postgres:
+    ports: !reset []
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  app:
+    ports: !reset []
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx448m -XX:+UseSerialGC"
+      # cloudflared is the only proxy in front, so X-Forwarded-For carries the visitor's IP for the rate limits.
+      FORWARD_HEADERS_STRATEGY: native
+    extra_hosts: !reset []
+    networks:
+      backend:
+      apps-shared:
+        # The wallet sends its webhook here.
+        aliases: [tienda-app]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # Publishes the store: in Cloudflare, route the store's hostname to http://app:8080.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required, see docs/produccion.md}
+    depends_on:
+      - app
+    networks:
+      - backend
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  apps-shared:
+    external: true
