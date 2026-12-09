@@ -58,7 +58,8 @@ public final class DemoCatalog {
   /** Stable key derived from a name: lowercase ASCII words joined by hyphens. */
   public static String key(String name) {
     String ascii = Normalizer.normalize(name, Normalizer.Form.NFKD).replaceAll("\\p{M}", "");
-    return ascii.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+    // Runs of other characters become one hyphen; then a hyphen left at either end goes.
+    return ascii.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceFirst("^-", "").replaceFirst("-$", "");
   }
 
   private DemoCatalog() {

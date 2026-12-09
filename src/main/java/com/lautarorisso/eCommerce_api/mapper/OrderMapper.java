@@ -28,7 +28,8 @@ public interface OrderMapper {
         || order.getReservationExpiresAt() == null) {
       return null;
     }
-    long seconds = Duration.between(LocalDateTime.now(), order.getReservationExpiresAt()).getSeconds();
+    // Both ends as instants: the stored time is in the server zone, so a DST change cannot skew the countdown.
+    long seconds = Duration.between(Instant.now(), toInstant(order.getReservationExpiresAt())).getSeconds();
     return Math.max(0, seconds);
   }
 }
