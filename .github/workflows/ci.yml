@@ -81,6 +81,13 @@ jobs:
           export JWT_SECRET="$(openssl rand -hex 32)"
           docker compose config -q
 
+      - name: Validate the production compose file
+        run: |
+          cp .env.production.example ci.env
+          sed -i 's/=$/=ci/' ci.env
+          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" ci.env
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file ci.env config -q
+
       - name: Build image
         uses: docker/build-push-action@v6
         with:

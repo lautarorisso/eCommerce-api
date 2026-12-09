@@ -153,6 +153,10 @@ Configuration comes from `.env` (see `.env.example`). Secrets have no default. E
 | `SHOW_SQL` | No | `false` | Log SQL statements |
 | `FORWARD_HEADERS_STRATEGY` | No | `none` | Set to `native` only behind a reverse proxy, so the client IP (rate limits) comes from `X-Forwarded-For`. With `none`, a client cannot fake its IP |
 
+## Production
+
+The store runs next to Digital Money House on one free Oracle Cloud server, published through a Cloudflare Tunnel. See [docs/produccion.md](docs/produccion.md) (Spanish) for this repo's part and the wallet's [deploy guide](https://github.com/lautarorisso/digital-money-house/blob/main/deploy/README.md) for the whole setup.
+
 ## Testing
 
 ```bash
