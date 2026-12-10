@@ -68,7 +68,7 @@ const mediaExample = (media) => {
 const pretty = (value) => JSON.stringify(value, null, 2);
 
 // Sample values for the collection variables used in paths and query strings.
-const VARIABLES = { baseUrl: 'http://localhost:8080', token: '', userId: '', cartId: '', productId: '1', orderId: '', categoryId: '1' };
+const VARIABLES = { baseUrl: 'http://localhost:8090', token: '', userId: '', cartId: '', productId: '1', orderId: '', categoryId: '1' };
 const variableFor = (name) => {
   const lowered = name.toLowerCase();
   if (lowered.includes('product')) return 'productId';
