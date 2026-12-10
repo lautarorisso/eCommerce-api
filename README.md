@@ -244,4 +244,4 @@ Nobody needs to deploy it to try it, but it is ready in case an online demo is w
 
 ## License
 
-Portfolio project, shared for educational purposes.
+[MIT](LICENSE)
