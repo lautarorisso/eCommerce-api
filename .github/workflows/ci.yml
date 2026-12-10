@@ -26,7 +26,7 @@ jobs:
       # The wrapper downloads Maven itself from Maven Central on every run; cached, a hiccup there
       # (a 429 or a dropped connection) no longer fails the build before any test runs.
       - name: Cache the Maven distribution
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/wrapper
           key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
