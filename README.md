@@ -10,6 +10,66 @@ The project is meant to show backend design choices: stock consistency under con
 
 The storefront is in Spanish (the store is "Tienda"); the code and the API are in English.
 
+## Quick start
+
+Requires Docker with Docker Compose.
+
+```bash
+git clone https://github.com/lautarorisso/eCommerce-api
+cd eCommerce-api
+cp .env.example .env
+docker compose up --build
+```
+
+`.env.example` holds local development values that work as they are, so there is nothing to edit. They are public: a server uses its own (see [Production](#production)).
+
+| What | Where |
+|------|-------|
+| Storefront | http://localhost:8090 |
+| API reference (Scalar) | http://localhost:8090/scalar |
+| Health check | http://localhost:8090/health |
+
+The store runs on port 8090 because the wallet's gateway uses 8080. Change `APP_PORT` and `APP_BASE_URL` in `.env` to use another one. Stop with `docker compose down`; add `-v` to delete the local database too.
+
+### With the wallet
+
+The catalog, cart, orders and admin panel work on their own. To pay an order, start [Digital Money House](https://github.com/lautarorisso/digital-money-house) next to it. Both `.env.example` files already share the same secrets, so again nothing to edit:
+
+```bash
+git clone https://github.com/lautarorisso/digital-money-house
+cd digital-money-house
+cp .env.example .env
+docker compose up -d --build
+```
+
+Open http://localhost:8090, add products to the cart and pay with "Billetera Digital Money House": the store sends you to the wallet (http://localhost:4321) to confirm, and the wallet brings you back with the order paid. The "Mi billetera" and "Ir a la Tienda" links move between the two projects.
+
+## Try it
+
+With `DEMO_MODE=true` (the default in `.env.example`):
+
+1. `POST /api/auth/demo-login` with `{"role":"CUSTOMER"}` or `{"role":"ADMIN"}` returns a JWT. No credentials needed.
+2. Add products to a cart, then `POST /api/orders?cartId=...` with `{"shippingAddress": "..."}` to reserve the stock.
+3. `POST /api/orders/{orderId}/payment` returns the wallet page where the buyer confirms the payment. This step needs Digital Money House running (see [With the wallet](#with-the-wallet)).
+
+Each customer demo login creates a separate visitor with its own cart and orders, so people trying the demo at the same time never see each other's data. The demo admin is shared: it can manage products and categories, restock, ship and deliver orders, and read sales metrics, but it cannot read or change users. The reset finds the demo catalog by a fixed key, so whatever visitors rename, delete or create is undone.
+
+**Postman.** A collection with every endpoint is generated on each push to `main` and published on the `postman` branch. In Postman, use **Import → Link** with:
+
+```
+https://raw.githubusercontent.com/lautarorisso/eCommerce-api/postman/ecommerce-api.postman_collection.json
+```
+
+Run **Start here → Demo login as customer** first. It stores the token and IDs that the other requests use.
+
+## Highlights
+
+- **Stock that stays consistent.** Each product tracks available, reserved and sold units. Reservations expire (15 minutes for card or wallet, 24 hours for bank transfer) and a scheduled job releases them. Repeated webhooks, cancellations or expirations never release or deduct twice.
+- **Payments with my own wallet.** The store is a merchant in [Digital Money House](https://github.com/lautarorisso/digital-money-house): buyers confirm the payment with their wallet, and each purchase or refund shows up in their wallet activity. Before changing an order, the API reads the payment back from the wallet. An approved payment whose reservation has already expired gets the stock reserved again, or is refunded if the stock is gone.
+- **Security.** Stateless JWT with roles (customer, admin), no secret has a default in the code (the example env file holds public, local-only values), per-IP rate limits, and RFC 7807 error responses.
+- **Public sandbox.** Demo logins that need no credentials, and an automatic reset of the demo data every 6 hours.
+- **Documented and tested.** OpenAPI with a Scalar reference, a generated Postman collection, about 150 tests, and PostgreSQL integration tests with Testcontainers.
+
 ## Architecture
 
 ```mermaid
@@ -22,52 +82,6 @@ flowchart LR
 ```
 
 One container serves the API and the storefront (same origin, so no CORS in the browser). The wallet is a separate project with its own services, database and Keycloak.
-
-## Highlights
-
-- **Stock that stays consistent.** Each product tracks available, reserved and sold units. Reservations expire (15 minutes for card or wallet, 24 hours for bank transfer) and a scheduled job releases them. Repeated webhooks, cancellations or expirations never release or deduct twice.
-- **Payments with my own wallet.** The store is a merchant in [Digital Money House](https://github.com/lautarorisso/digital-money-house): buyers confirm the payment with their wallet, and each purchase or refund shows up in their wallet activity. Before changing an order, the API reads the payment back from the wallet. An approved payment whose reservation has already expired gets the stock reserved again, or is refunded if the stock is gone.
-- **Security.** Stateless JWT with roles (customer, admin), secrets that must come from the environment with no defaults, per-IP rate limits, and RFC 7807 error responses.
-- **Public sandbox.** Demo logins that need no credentials, and an automatic reset of the demo data every 6 hours.
-- **Documented and tested.** OpenAPI with a Scalar reference, a generated Postman collection, about 150 tests, and PostgreSQL integration tests with Testcontainers.
-
-## Quick start
-
-Requires Docker with Docker Compose.
-
-```bash
-cp .env.example .env     # then set DB_PASSWORD and JWT_SECRET
-docker compose up --build
-```
-
-| What | Where |
-|------|-------|
-| Storefront | http://localhost:8080 |
-| API reference (Scalar) | http://localhost:8080/scalar |
-| Health check | http://localhost:8080/health |
-
-- `JWT_SECRET` must be at least 32 characters. Generate one with `openssl rand -base64 48`.
-- `docker compose` refuses to start if a required secret is missing. `.env` is git-ignored and excluded from the Docker image.
-- If you change `DB_PASSWORD` after the first start, run `docker compose down -v` to recreate the local database. This deletes its data.
-- Stop with `docker compose down`.
-
-## Try it
-
-With `DEMO_MODE=true` (the default in `.env.example`):
-
-1. `POST /api/auth/demo-login` with `{"role":"CUSTOMER"}` or `{"role":"ADMIN"}` returns a JWT. No credentials needed.
-2. Add products to a cart, then `POST /api/orders?cartId=...` with `{"shippingAddress": "..."}` to reserve the stock.
-3. `POST /api/orders/{orderId}/payment` returns the wallet page where the buyer confirms the payment. This step needs Digital Money House running (see below).
-
-Each customer demo login creates a separate visitor with its own cart and orders, so people trying the demo at the same time never see each other's data. The demo admin is shared: it can manage products and categories, restock, ship and deliver orders, and read sales metrics, but it cannot read or change users. The reset finds the demo catalog by a fixed key, so whatever visitors rename, delete or create is undone.
-
-**Postman.** A collection with every endpoint is generated on each push to `main` and published on the `postman` branch. In Postman, use **Import → Link** with:
-
-```
-https://raw.githubusercontent.com/lautarorisso/eCommerce-api/postman/ecommerce-api.postman_collection.json
-```
-
-Run **Start here → Demo login as customer** first. It stores the token and IDs that the other requests use.
 
 ## How it works
 
@@ -121,9 +135,8 @@ sequenceDiagram
     W-->>B: Back to the store (?order=id&payment=approved)
 ```
 
-1. Start Digital Money House (its README explains how) and set the same secrets on both sides: `DMH_CLIENT_SECRET` here is its `MOSTRADOR_CLIENT_SECRET`, and `DMH_WEBHOOK_SECRET` is its `MOSTRADOR_WEBHOOK_SECRET`.
-2. Locally both projects use port 8080, so run this one on another port: `APP_PORT=8090` and `APP_BASE_URL=http://localhost:8090`. The containers reach each other through `host.docker.internal`.
-3. The wallet calls `POST /api/payments/webhook` with only the payment id, signed with HMAC-SHA256. The API reads the payment back and updates the order and its stock. A payment that arrives after the reservation expired takes the stock again if it is still there; one that arrives after the customer cancelled the order is refunded. If the buyer rejects the payment in the wallet, the order is cancelled and the stock returns.
+1. `DMH_CLIENT_SECRET` here is the wallet's `MOSTRADOR_CLIENT_SECRET`, and `DMH_WEBHOOK_SECRET` is its `MOSTRADOR_WEBHOOK_SECRET`. The containers reach each other through `host.docker.internal`.
+2. The wallet calls `POST /api/payments/webhook` with only the payment id, signed with HMAC-SHA256. The API reads the payment back and updates the order and its stock. A payment that arrives after the reservation expired takes the stock again if it is still there; one that arrives after the customer cancelled the order is refunded. If the buyer rejects the payment in the wallet, the order is cancelled and the stock returns.
 
 The admin panel shows the store's wallet balance and its latest sales (`GET /api/admin/wallet/sales`), and can refund a paid order.
 
@@ -150,7 +163,7 @@ Errors use RFC 7807 `application/problem+json`.
 
 ## Configuration
 
-Configuration comes from `.env` (see `.env.example`). Secrets have no default. Everything else has a harmless default.
+Configuration comes from `.env` (see `.env.example`). Secrets have no default in the code or in `docker-compose.yml`; `.env.example` gives them public values for local use. Everything else has a harmless default.
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
@@ -158,25 +171,19 @@ Configuration comes from `.env` (see `.env.example`). Secrets have no default. E
 | `JWT_SECRET` | Yes | - | JWT signing key, at least 32 characters |
 | `DMH_CLIENT_SECRET` | For payments | - | The store's client secret in Digital Money House. Without it, the payment endpoint returns 503 |
 | `DMH_WEBHOOK_SECRET` | No | - | When set, webhook calls must carry a valid `x-signature` |
-| `DMH_WALLET_URL` | No | `http://localhost:4321` | Where the wallet frontend runs; the storefront's "Mi billetera" link opens it in a new tab |
+| `DMH_WALLET_URL` | No | `http://localhost:4321` | Where the wallet frontend runs, for the storefront's "Mi billetera" link |
 | `DMH_API_URL` | No | `http://host.docker.internal:8080/accounts-service` | Wallet API, through its gateway |
 | `DMH_TOKEN_URL` | No | `http://host.docker.internal:8081/realms/digital-money-house/protocol/openid-connect/token` | Wallet's Keycloak token endpoint |
 | `DMH_CLIENT_ID` | No | `mostrador` | The store's client id in the wallet |
-| `APP_BASE_URL` | No | `http://localhost:8080` | Public URL of the store, used for the way back from the wallet |
+| `APP_BASE_URL` | No | `http://localhost:8090` | Public URL of the store, used for the way back from the wallet |
 | `DEMO_MODE` | No | `false` (`true` in `.env.example`) | Enables demo logins, demo accounts and the demo catalog |
-| `APP_PORT` | No | `8080` | Host port for the API |
+| `APP_PORT` | No | `8090` | Host port for the API and storefront |
 | `DB_PORT` | No | `5432` | Host port for Postgres (bound to localhost) |
 | `DB_USER` | No | `user` | Database user |
 | `JWT_EXPIRATION_HOURS` | No | `24` | Token lifetime |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000,http://localhost:5173` | Origins allowed by CORS |
 | `SHOW_SQL` | No | `false` | Log SQL statements |
 | `FORWARD_HEADERS_STRATEGY` | No | `none` | Set to `native` only behind a reverse proxy, so the client IP (rate limits) comes from `X-Forwarded-For`. With `none`, a client cannot fake its IP |
-
-## Production
-
-The project is ready for a server but not deployed. `docker-compose.prod.yml` publishes nothing on the server's public interface, adds a Cloudflare Tunnel, joins the wallet's network, caps the JVM heap and rotates logs. It also turns on the `prod` Spring profile ([`application-prod.properties`](src/main/resources/application-prod.properties)), which only changes behaviour: the client IP comes from the tunnel's headers, logs are JSON (ECS), SQL is never logged and the connection pool is small. Addresses and secrets still come from environment variables, and the production compose refuses to start without the ones that have local defaults.
-
-The guide in [docs/produccion.md](docs/produccion.md) (Spanish) covers this repo's part; the wallet's [deploy guide](https://github.com/lautarorisso/digital-money-house/blob/main/deploy/README.md) covers the whole server (Oracle Cloud Always Free, or any VPS with 8 GB).
 
 ## Testing
 
@@ -229,6 +236,10 @@ scripts/generate-postman.mjs       Postman collection generator
 - Payments need a Digital Money House instance. Its money is not real: wallets are funded from test cards.
 - Shipping generates a tracking number, but there is no carrier integration: an admin marks orders as delivered.
 - The demo data is reset every 6 hours.
+
+## Production
+
+Nobody needs to deploy it to try it, but it is ready in case an online demo is wanted. `docker-compose.prod.yml` publishes no ports (traffic comes through a Cloudflare Tunnel), joins the wallet's network, caps the JVM heap, rotates logs and turns on the `prod` Spring profile ([`application-prod.properties`](src/main/resources/application-prod.properties): client IP from the tunnel's headers, JSON logs, no SQL logging, a small pool). It requires its own secrets in `.env.production`. See [docs/produccion.md](docs/produccion.md) (Spanish) and the wallet's [deploy guide](https://github.com/lautarorisso/digital-money-house/blob/main/deploy/README.md).
 
 ## License
 
