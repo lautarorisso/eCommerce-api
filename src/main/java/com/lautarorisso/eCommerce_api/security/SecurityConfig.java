@@ -49,7 +49,7 @@ public class SecurityConfig {
             .requestMatchers("/health", "/health/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/", "/index.html", "/_astro/**", "/img/**", "/favicon.svg").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
-            .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/scalar", "/scalar/**").permitAll()
+            .requestMatchers("/v3/api-docs/**", "/scalar", "/scalar/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/products/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/categories/**").permitAll()
             .requestMatchers("/api/admin/**").hasRole("ADMIN")
