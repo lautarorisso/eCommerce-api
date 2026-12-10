@@ -5,7 +5,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.0.10</version>
+		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.lautarorisso</groupId>
@@ -54,7 +54,7 @@
 			<!-- Only the OpenAPI document: the docs page is Scalar (static/scalar), so Swagger UI and its bundled
 			     JavaScript are not shipped. -->
 			<artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
-			<version>3.1.1</version>
+			<version>3.2.1</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -128,18 +128,18 @@
     <dependency>
         <groupId>io.jsonwebtoken</groupId>
         <artifactId>jjwt-api</artifactId>
-        <version>0.12.6</version>
+        <version>0.13.0</version>
     </dependency>
     <dependency>
         <groupId>io.jsonwebtoken</groupId>
         <artifactId>jjwt-impl</artifactId>
-        <version>0.12.6</version>
+        <version>0.13.0</version>
         <scope>runtime</scope>
     </dependency>
     <dependency>
         <groupId>io.jsonwebtoken</groupId>
         <artifactId>jjwt-jackson</artifactId>
-        <version>0.12.6</version>
+        <version>0.13.0</version>
         <scope>runtime</scope>
     </dependency>
 	</dependencies>
