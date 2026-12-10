@@ -36,6 +36,7 @@ The store runs on port 8090 because the wallet's gateway uses 8080. Change `APP_
 The catalog, cart, orders and admin panel work on their own. To pay an order, start [Digital Money House](https://github.com/lautarorisso/digital-money-house) next to it. Both `.env.example` files already share the same secrets, so again nothing to edit:
 
 ```bash
+cd ..
 git clone https://github.com/lautarorisso/digital-money-house
 cd digital-money-house
 cp .env.example .env
