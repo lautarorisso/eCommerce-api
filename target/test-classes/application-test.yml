@@ -1,0 +1,22 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+  flyway:
+    enabled: false
+
+jwt:
+  secret: ${random.value}${random.value}
+  expiration-hours: 24
+
+logging.level.org.hibernate.SQL: DEBUG
+
+demo:
+  enabled: true
+
