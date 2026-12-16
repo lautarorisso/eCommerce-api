@@ -1,5 +1,9 @@
 # eCommerce API
 
+![Purchase in the store paid with the Digital Money House wallet](docs/demo/tienda-billetera.gif)
+
+A full purchase: the cart in the store, the payment with the wallet, the purchase in the buyer's activity and the sale on the merchant side.
+
 A Spring Boot e-commerce backend with a public sandbox: one-click demo accounts, a 30-product catalog, stock reservations that expire, and payments with [Digital Money House](https://github.com/lautarorisso/digital-money-house), a digital wallet I also built. It also ships a small storefront that uses the API end to end.
 
 The project is meant to show backend design choices: stock consistency under concurrency, idempotent payment handling, secure defaults, and a setup that runs with one command.
