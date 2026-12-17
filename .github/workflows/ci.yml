@@ -37,7 +37,7 @@ jobs:
       - name: Generate Postman collection
         run: node scripts/generate-postman.mjs target/openapi.json build/postman/ecommerce-api.postman_collection.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: postman-collection
           path: build/postman/ecommerce-api.postman_collection.json
